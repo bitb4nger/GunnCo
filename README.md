@@ -11,7 +11,7 @@ they're ridiculous.
 
 *Recorded from version 0.3 in the simulator.*
 
-This is version 0.4, a solo demo.
+This is version 0.5: solo, or two players over LoRa.
 
 ## What's here
 
@@ -48,6 +48,31 @@ CHGame.
 
 Your best wave lasts until you switch off;
 nothing is saved to the console or the card yet.
+
+### Two players
+
+Each CHGame needs an Ebyte E220-900T22S or T22D on its expansion header, wired
+as for [Vector Zone](https://github.com/bitb4nger/VectorZone):
+
+| CHGame | E220 |
+|---|---|
+| TX (PA2) | RXD |
+| RX (PA3) | TXD |
+| GPIO1 (PC0) | M0 |
+| GPIO2 (PC3) | M1 |
+| GPIO3 (PA0) | AUX |
+| 3V3, GND | VCC, GND |
+
+Fit the antenna before switching on. Both need the same version of the game.
+Press B on the title screen on both, and the game starts when they hear each
+other.
+
+- You each get your own guns, loot, coffee and benefits. Kills count for both.
+- Monsters are half as tough again, and there are more of them.
+- If you go down, your coworker can get you up by standing next to you for
+  three seconds. Clearing the wave does it too. If you're both down, it's over.
+- Pausing pauses both. If the radio is lost for five seconds, you each carry on
+  alone.
 
 ### Guns
 
@@ -98,5 +123,5 @@ chgame --board rev0 --sketch GunnCo build
 ## Plan
 
 1. A solo game. **Playable, being tuned.**
-2. More monsters, guns and sites.
-3. Co-op over LoRa. **On hold for now.**
+2. Two players over LoRa. **Written, and tested in the simulator with a pretend radio.** Not tried on real radios yet.
+3. More sites, textures and monsters, from a file on the SD card.

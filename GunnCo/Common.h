@@ -33,7 +33,7 @@ void castWalls();                           // no drawing: may run while a frame
 void drawWalls();
 bool project(int32_t x, int32_t y, int &sx, int &z);
 void drawMob(int kind, int sx, int z, int el, bool hurt, uint32_t t);
-void flow();                                // the way to the player from every tile; uses the chunk scratch
+void flow(int a, int b);                     // the way to tile a or b (y * 16 + x), whichever is nearer, from every tile; uses the chunk scratch
 int wayFrom(int tx, int ty);                // 0-3: +x, -x, +y, -y
 
 // Gun3D.cpp

@@ -8,10 +8,10 @@ struct Face {
     int32_t xl, xr;                 // the left and right edges, in 1/4096 pixel
     int32_t w, gx, gy;              // 1/depth at x = 0 on the current line, and how it changes
     int16_t sl, sr;                 // the edges' slopes, 1/128 pixel a line
-    uint16_t v;                     // its corners in the pool
-    uint8_t n, il, ir, nl, nr;      // corners; the edges' next corner; the lines they last to
-    uint8_t y0, y1, col;            // lines; two colours, dithered
+    uint32_t v : 9, n : 4, il : 3, ir : 3, y0 : 7;      // its corners in the pool, how many; the edges' next corner; the first line
+    uint8_t nl, nr, y1, col;        // the lines the edges last to; the last line; two colours, dithered
 };
+static_assert(sizeof(Face) == 32, "every byte of a face is 88 bytes of RAM");
 static const int MAXF = 88, POOL = 374;
 static Face face[MAXF];
 static struct { int16_t x, y; } pool[POOL];     // 1/16 pixels
@@ -49,8 +49,8 @@ static void edge(Face &f, bool left, int y) {               // the edge that cro
             if (s < -1000000) s = -1000000;
             int last = (y1 + 7) >> 4;                       // the first line past it
             if (last > 255) last = 255;
-            if (left) { f.xl = x; f.sl = (int16_t)(s >> 5); f.il = (uint8_t)j; f.nl = (uint8_t)last; }
-            else { f.xr = x; f.sr = (int16_t)(s >> 5); f.ir = (uint8_t)j; f.nr = (uint8_t)last; }
+            if (left) { f.xl = x; f.sl = (int16_t)(s >> 5); f.il = (unsigned)j & 7; f.nl = (uint8_t)last; }
+            else { f.xr = x; f.sr = (int16_t)(s >> 5); f.ir = (unsigned)j & 7; f.nr = (uint8_t)last; }
             return;
         }
         i = j;
@@ -94,10 +94,10 @@ static void addFace(const P2 *p, const uint8_t *ix, int n, const V &nrm, const V
     f.gx = ratio((b.w - a.w) * cy - (c.w - a.w) * by, de);     // 1/16 a pixel...
     f.gy = ratio((c.w - a.w) * bx - (b.w - a.w) * cx, de);
     f.w = (a.w << 4) + (int32_t)((int64_t)f.gx * (8 - a.x) + (int64_t)f.gy * (y0 * 16 + 8 - a.y) >> 4);   // ...so w is <<4
-    f.v = used; f.n = (uint8_t)n; f.il = f.ir = (uint8_t)top; f.y0 = (uint8_t)y0; f.y1 = (uint8_t)y1; f.nl = f.nr = 0;
+    f.v = used; f.n = (unsigned)n & 15; f.il = f.ir = (unsigned)top & 7; f.y0 = (unsigned)y0 & 127; f.y1 = (uint8_t)y1; f.nl = f.nr = 0;
     for (int i = 0; i < n; i++) { pool[used].x = (int16_t)p[ix[i]].x; pool[used++].y = (int16_t)p[ix[i]].y; }
     if (de < 0) for (int i = 0, j = n - 1; i < j; i++, j--) { auto t = pool[f.v + i]; pool[f.v + i] = pool[f.v + j]; pool[f.v + j] = t; }
-    if (de < 0) f.il = f.ir = (uint8_t)(n - 1 - top);
+    if (de < 0) f.il = f.ir = (unsigned)(n - 1 - top) & 7;
     edge(f, true, y0); edge(f, false, y0);
     // Light from the upper left, in half steps along the part's four colours.
     int l = (nrm.x * -6881 + nrm.y * 13107 + nrm.z * -7045) >> 14;      // -16384..16384
