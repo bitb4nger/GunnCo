@@ -4,7 +4,12 @@ A loot shooter for the CHGame handheld (Rev0). You're a product tester for a
 weapons company with no safety department. The guns roll at random, and
 they're ridiculous.
 
-![The Regional Manager, two of the four sites, and the benefits screen](screens.png)
+| | | |
+|---|---|---|
+| ![Firing a legendary launcher](gifs/launcher.gif) | ![Fighting the Regional Manager and his interns](gifs/boss.gif) | ![Picking up a legendary shotgun and an epic pistol](gifs/loot.gif) |
+| ![A shotgun in Cold Storage](gifs/shotgun.gif) | ![A launcher on the Night Shift](gifs/nightshift.gif) | ![Choosing an employee benefit, then a new site](gifs/benefits.gif) |
+
+*Recorded from version 0.2 in the simulator.*
 
 This is version 0.2, a solo demo.
 
