@@ -6,12 +6,12 @@ they're ridiculous.
 
 | | | |
 |---|---|---|
-| ![Firing a legendary launcher](gifs/launcher.gif) | ![Fighting the Regional Manager and his interns](gifs/boss.gif) | ![Picking up a legendary shotgun and an epic pistol](gifs/loot.gif) |
-| ![A shotgun in Cold Storage](gifs/shotgun.gif) | ![A launcher on the Night Shift](gifs/nightshift.gif) | ![Choosing an employee benefit, then a new site](gifs/benefits.gif) |
+| ![Firing a legendary launcher](gifs/launcher.gif) | ![Fighting the Regional Manager and his interns](gifs/boss.gif) | ![Picking up two legendary shotguns](gifs/loot.gif) |
+| ![A legendary shotgun with horns in Cold Storage](gifs/shotgun.gif) | ![A legendary rifle on the Night Shift](gifs/nightshift.gif) | ![Choosing an employee benefit, then a new site](gifs/benefits.gif) |
 
-*Recorded from version 0.2 in the simulator.*
+*Recorded from version 0.3 in the simulator.*
 
-This is version 0.2, a solo demo.
+This is version 0.3, a solo demo.
 
 ## What's here
 
@@ -44,8 +44,26 @@ next of four sites. Grab your loot first: you get about nine seconds.
 Your shield refills when nothing has hit you for about three seconds. Health
 comes from coffee, a little after each wave, and fully when you're promoted. A gun is one 32-bit number and a level: its name, stats and 3D
 model are worked out from those, so the same number is the same gun on every
-CHGame. Your best wave lasts until you switch off;
+CHGame.
+
+Your best wave lasts until you switch off;
 nothing is saved to the console or the card yet.
+
+### Legendaries
+
+About one gun in 40 is legendary, and each of the six kinds has its own part, so
+you can tell what it does on sight.
+
+![TWINS, THIRSTY, GOSSIP, TANTRUM, REFUND and BULLY](legendaries.png)
+
+| Name starts with | It has | It does |
+|---|---|---|
+| TWINS | A second barrel | Splits every shot in two |
+| THIRSTY | A red flask | Kills heal you |
+| GOSSIP | An ear trumpet | Hits spread to others |
+| TANTRUM | Dynamite | Kills explode |
+| REFUND | A wad of cash | Kills refill the magazine |
+| BULLY | Horns | Double damage to anything unhurt |
 
 ## The speed test
 

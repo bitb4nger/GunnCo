@@ -12,7 +12,7 @@ struct Face {
     uint8_t n, il, ir, nl, nr;      // corners; the edges' next corner; the lines they last to
     uint8_t y0, y1, col;            // lines; two colours, dithered
 };
-static const int MAXF = 86, POOL = 366;
+static const int MAXF = 88, POOL = 374;
 static Face face[MAXF];
 static struct { int16_t x, y; } pool[POOL];     // 1/16 pixels
 static uint8_t order[MAXF];
@@ -107,7 +107,7 @@ static void addFace(const P2 *p, const uint8_t *ix, int n, const V &nrm, const V
 static V ex, ey, ez;
 static const Pose *P;
 static const uint16_t BODY[6] = { 0x8EF0, 0x8765, 0x8211, 0x8743, 0x87D5, 0x82A1 }, TRIM[5] = { 0x88EF, 0x8991, 0x2AA1, 0x8BB5, 0x8CC6 };
-static const uint16_t STEEL = 0x8EF0, DARK = 0xEF00, TIMBER = 0x7433, HAZARD = 0x8CC6, HOLE = 0, SHELL = 0xCDD5;
+static const uint16_t STEEL = 0x8EF0, DARK = 0xEF00, TIMBER = 0x7433, HAZARD = 0x8CC6, HOLE = 0, SHELL = 0xCDD5, BLOOD = 0x8DD0, CASH = 0x8990, BONE = 0x88CE;
 static uint16_t body, trim, glow;
 
 #define Q(v) ((int)((v) * 16 + ((v) < 0 ? -.5f : .5f)))     // 1/16 units, worked out by the compiler
@@ -164,6 +164,38 @@ static int muzzle(int y, int z, int r, int kind) {
     if (kind > 1) tubeAt(0, y, z, r * 17 / 10, r * 17 / 10, 48, STEEL);
     tubeAt(0, y, z + (kind > 1 ? 25 : 2), r * 11 / 16, r * 11 / 16, 4, HOLE);
     return z + (kind > 1 ? 32 : 0);
+}
+
+// A legendary's own part: it says what the gun does before you read the card.
+static void special(int quirk, int fam, int tipZ) {
+    static const int16_t AT[6][5] = {                       // the middle of it, then its horns' x and y
+        { -50, 42, 66, 40, 52 }, { -58, 34, 70, 44, 50 }, { -54, 34, 110, 44, 46 }, { 0, 62, 40, 50, 62 }, { -52, 26, 100, 42, 40 }, { 0, 132, 90, 84, 122 } };
+    const int16_t *a = AT[fam];
+    const int s = fam == LAUNCHER ? 3 : 2, x = a[0], z = a[2];
+    static const uint8_t HALF[7] = { 0, 0, 13, 8, 18, 7, 0 };
+    const int y = a[1] + (x ? 0 : HALF[quirk] * s);         // on top: resting on the gun, not floating
+    switch (quirk) {
+    case SPLIT:                                             // a whole second barrel (the big two have their own)
+        if (fam == SHOTGUN || fam == LAUNCHER) return;
+        tubeAt(x, y, (z + tipZ) / 2, 23, 23, tipZ - z, STEEL); tubeAt(x, y, tipZ - 14, 30, 30, 26, trim);
+        break;
+    case THIRSTY:                                           // a flask of something red
+        tubeAt(x, y, z, 14 * s, 14 * s, 44 * s, BLOOD); tubeAt(x, y, z + 27 * s, 8 * s, 8 * s, 12 * s, STEEL);
+        break;
+    case GOSSIP:                                            // an ear trumpet
+        tubeAt(x, y + 12, z, 20 * s, 6 * s, 50 * s, trim); tubeAt(x, y + 12, z - 25 * s - 3, 16 * s, 16 * s, 0, HOLE);
+        break;
+    case TANTRUM:                                           // dynamite, with the fuse
+        for (int i = -1; i < 2; i += 2) tubeAt(x, y + i * 9 * s, z, 10 * s, 10 * s, 50 * s, BLOOD);
+        boxAt(x, y + 12 * s, z - 30 * s, 3 * s, 3 * s, 14 * s, HAZARD);
+        break;
+    case REFUND:                                            // a wad of cash and a coin
+        boxAt(x, y, z, 20 * s, 15 * s, 44 * s, CASH); boxAt(x, y, z, 21 * s, 16 * s, 9 * s, HAZARD);
+        break;
+    case BULLY:                                             // horns
+        boxAt(0, a[4], z + 20, a[3] * 2 + 28, 11 * s, 11 * s, BONE);
+        for (int i = -1; i < 2; i += 2) boxAt(i * (a[3] + 14), a[4] + 17 * s, z + 20, 8 * s, 26 * s, 8 * s, BONE);
+    }
 }
 
 // Every gun, built up from its rolled choices (the mockup's shapes).
@@ -229,7 +261,7 @@ static void build(const Gun &g, int &tipY, int &tipZ) {
         BOX(0, 8.3, 4, 1.6, 1.4, 1.8, trim); BOX(0, 4, 4, 1, 1.6, 6, STEEL);
         TUBE(2.4, 1.8, 1, .7, 3, STEEL, BOLT); TUBE(3.6, .6, .2, 1.1, 1.6, trim, BOLT);
         BOX(0, -3.6, -1.6, 2.1, 5.4, 3, DARK); BOX(0, -3.2, 6, 1.8, 3.6, 3.8, STEEL, MAG);
-        BOX(-2.4, -1.6, 24, .7, .7, 9, STEEL); BOX(2.4, -1.6, 24, .7, .7, 9, STEEL);
+        if (!g.quirk) BOX(-2.4, -1.6, 24, .7, .7, 9, STEEL), BOX(2.4, -1.6, 24, .7, .7, 9, STEEL);
         if (all) BOX(0, -.6, -10, 2.2, 4.4, 12, TIMBER);
         if (g.el) for (int i = 0; i < 2; i++) tubeAt(0, Q(1.8), 650 + i * 56, 27, 27, 16, glow);
         tipY = Q(1.8); tipZ = Q(52.5) + q * 32;
@@ -262,6 +294,7 @@ void gunPrepare(const Gun &g, const Pose &p) {
     body = BODY[g.colour]; trim = TRIM[g.rarity]; glow = g.el ? (uint16_t)(ELEMENT_C[g.el] * 0x1111) : trim;
     int ty = 0, tz = 0;
     build(g, ty, tz);
+    if (g.quirk) special(g.quirk, g.fam, tz);
 #if CHGAME_DEBUG
     if (gunFaces > mostFaces) mostFaces = gunFaces;
     if (used > mostCorners) mostCorners = used;
