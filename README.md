@@ -1,15 +1,19 @@
 # Gunn Co.
 
-A co-op loot shooter for the CHGame handheld, in early development. You and
-your friends are product testers for a weapons company with no safety
-department. The guns roll at random, and they're ridiculous.
+A loot shooter for the CHGame handheld (Rev0). You're a product tester for a
+weapons company with no safety department. The guns roll at random, and
+they're ridiculous.
+
+![The Regional Manager, two of the four sites, and the benefits screen](screens.png)
+
+This is version 0.2, a solo demo.
 
 ## What's here
 
 | Folder | What |
 |---|---|
 | `mockup/` | A playable mockup in one web page. Download `index.html` and open it in a browser. It's still called Gunfall, the old working title. |
-| `GunnCo/` | **The game**, solo for now, for a CHGame Rev0. `GUNNCO.CHG` is ready for the SD card; `GunnCo.chgame` is the shareable cart. |
+| `GunnCo/` | **The game.** `GUNNCO.CHG` is ready for the SD card; `GunnCo.chgame` is the shareable cart. |
 | `GunfallTest/` | A speed test for a real CHGame (Rev0): six guns drawn live in 3D, a room to walk round, and three monsters. |
 
 ## Playing it
@@ -24,12 +28,19 @@ Copy `GunnCo/GUNNCO.CHG` to the `GAMES` folder of your SD card.
 | SELECT | Swap between your two guns |
 | START | Pause. There, SELECT shows the frame rate and B quits. |
 
-Monsters come in waves, with a big one every third wave that always drops an
-epic or better. Your shield refills when nothing has hit you for about three
-seconds; health comes back a little after each wave, and fully when you're
-promoted. A gun is one 32-bit number and a level: its name, stats and 3D
+Monsters come in waves. Every third wave has a big one that drops an epic or
+better, and every sixth has the Regional Manager, who drops a legendary and
+brings his interns. Interns explode, so shoot them while they're standing next
+to somebody else.
+
+After every third wave you pick one of three employee benefits and move to the
+next of four sites. Grab your loot first: you get about nine seconds.
+
+Your shield refills when nothing has hit you for about three seconds. Health
+comes from coffee, a little after each wave, and fully when you're promoted. A gun is one 32-bit number and a level: its name, stats and 3D
 model are worked out from those, so the same number is the same gun on every
-CHGame. Nothing is saved yet.
+CHGame. Your best wave lasts until you switch off;
+nothing is saved to the console or the card yet.
 
 ## The speed test
 
@@ -56,6 +67,6 @@ chgame --board rev0 --sketch GunnCo build
 
 ## Plan
 
-1. A solo version: random guns, loot, health and waves. **Playable, being tuned.**
-2. Two players over LoRa.
-3. A third player, more monsters, rooms and bosses.
+1. A solo game. **Playable, being tuned.**
+2. More monsters, guns and sites.
+3. Co-op over LoRa. **On hold for now.**

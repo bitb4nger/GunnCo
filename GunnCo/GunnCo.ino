@@ -8,8 +8,14 @@
 #include "Common.h"
 #include <stdio.h>
 
-static const uint16_t COLOURS[16] = { 0x112, 0x146, 0x5BB, 0x632, 0x953, 0x633, 0xB53, 0xFA5,
-                                      0xFFD, 0x5D5, 0x48F, 0xB5F, 0xFC2, 0xE35, 0x89A, 0x445 };
+// Each site's sky, floor and walls are the first eight colours; the rest never change.
+static const uint16_t SITE_C[SITES][8] = {
+    { 0x112, 0x146, 0x5BB, 0x632, 0x953, 0x633, 0xB53, 0xFA5 },     // canyon
+    { 0x112, 0x235, 0x79B, 0x346, 0x57A, 0x346, 0x68A, 0xCEF },     // cold storage
+    { 0x102, 0x204, 0x628, 0x213, 0x437, 0x424, 0x84A, 0xF9B },     // night shift
+    { 0x111, 0x743, 0xEA5, 0x333, 0x565, 0x442, 0x885, 0xDC8 } };   // parking lot
+static const char *const SITE_N[SITES] = { "SITE 1: THE CANYON", "SITE 2: COLD STORAGE", "SITE 3: NIGHT SHIFT", "SITE 4: PARKING LOT" };
+static uint16_t colours[16] = { 0, 0, 0, 0, 0, 0, 0, 0, 0xFFD, 0x5D5, 0x48F, 0xB5F, 0xFC2, 0xE35, 0x89A, 0x445 };
 AUDIO_STEPS(S_PISTOL)  = { AUDIO_STEP(900, 200, 60) };
 AUDIO_STEPS(S_SMG)     = { AUDIO_STEP(1100, 300, 35) };
 AUDIO_STEPS(S_RIFLE)   = { AUDIO_STEP(800, 160, 60) };
@@ -29,8 +35,8 @@ const audio::Effect SOUNDS[] = { AUDIO_EFFECT(S_PISTOL, 3), AUDIO_EFFECT(S_SMG, 
     AUDIO_EFFECT(S_TAKE, 6), AUDIO_EFFECT(S_RARE, 7), AUDIO_EFFECT(S_LEVEL, 7), AUDIO_EFFECT(S_DEAD, 9), AUDIO_EFFECT(S_POP, 4) };
 enum { FX_BOOM = 6, FX_CLICK, FX_HURT, FX_TAKE, FX_RARE, FX_LEVEL, FX_DEAD, FX_POP };
 
-enum Screen : uint8_t { TITLE, PLAY, PAUSE, DEAD };
-enum Kind : uint8_t { GNASH, EYE, BRUTE };
+enum Screen : uint8_t { TITLE, PLAY, PAUSE, DEAD, BENEFITS };
+enum Kind : uint8_t { GNASH, EYE, BRUTE, INTERN, MANAGER };     // an intern is mostly dynamite
 static Screen screen;
 static bool numbers;                        // the speed numbers (SELECT while paused)
 static uint32_t t60;                        // steps since the start
@@ -41,8 +47,15 @@ static uint8_t cur;
 static int8_t nearL = -1;                   // which loot that is
 static int16_t hp, shield, shieldWait;      // shield: 0-500
 static uint16_t xp, kills;
-static uint8_t level, wave, best;
-static int16_t gap, deadT;                  // steps to the next wave; steps since you went down
+static uint8_t level, wave, best, site;
+static uint8_t reserve;                     // monsters of this wave still to come
+// Employee benefits: one of three after every third wave.
+enum Perk : uint8_t { PAY, DENTAL, COFFEE, SHOES, HAT, DISCOUNT };
+static uint8_t perk[6], offer[3], pickd;
+static const char *const PERK_N[6] = { "OVERTIME PAY", "DENTAL PLAN", "MORE COFFEE", "COMFY SHOES", "HARD HAT", "STAFF DISCOUNT" };
+static const char *const PERK_D[6] = { "15% MORE DAMAGE", "25 MORE HEALTH", "FASTER RELOADS", "FASTER WALKING", "20 MORE SHIELD", "BETTER LOOT" };
+static int16_t gap, deadT;                  // gap: steps to the next wave, 0 while one is on
+static bool leaving;                        // that gap ends in a new site; deadT: steps since you went down
 static const char *msg;
 static uint8_t msgT, msgC, hurtT, shake;
 // The gun in your hands.
@@ -54,7 +67,7 @@ static int8_t coolT;
 static bool walking;
 static const uint8_t RELOAD[6] = { 56, 72, 84, 92, 96, 128 };
 
-struct Mob { uint16_t x, y; int16_t hp, full; uint8_t kind, el, elT, hurt, cool; bool on, sees; };
+struct Mob { uint16_t x, y; int16_t hp, full; uint8_t kind, el, elT, hurt, cool, round; bool on, sees; };
 struct Bit { uint16_t x, y; int16_t z, vx, vy, vz; uint8_t c, t; };
 struct Boom { uint16_t x, y; uint8_t t, T, r, el; };
 struct Loot { uint32_t seed; uint16_t x, y; uint8_t lv, rarity; bool on; };
@@ -69,8 +82,12 @@ static Pop pops[5];
 static Ball ball[2];
 static struct { uint16_t x, y; uint8_t t; } trail;
 static struct { uint16_t x, y; uint8_t t; } arc;           // shock or gossip, from the monster hit to the next
-static struct { uint16_t x, y, tx, ty; uint8_t t; } spit;  // an eye's shot: it goes where you were
+static struct { uint16_t x, y, tx, ty; uint8_t t, hurt; } spit;    // a monster's shot: it goes where you were
+static struct { uint16_t x, y; bool on; } mug;             // coffee: health
 
+static int fullHp() { return 100 + 25 * perk[DENTAL]; }
+static int fullShield() { return 500 + 200 * perk[HAT]; }
+static void heal(int n) { hp = (int16_t)(hp + n > fullHp() ? fullHp() : hp + n); }
 static void say(const char *m, uint8_t c, uint8_t t = 130) { msg = m; msgC = c; msgT = t; }
 static int far(int32_t dx, int32_t dy) { dx = abs(dx); dy = abs(dy); return dx > dy ? dx + dy * 3 / 8 : dy + dx * 3 / 8; }
 static bool sees(int32_t x, int32_t y) {
@@ -121,24 +138,33 @@ static void drop(int x, int y, uint32_t seed, uint8_t lv) {
 // Hurting things
 
 static void hit(Mob &m, int d, uint8_t el, uint8_t quirk, uint8_t popC);
+static void ouch(int d);
 static void kill(Mob &m, uint8_t quirk, int d) {
     m.on = false; kills++;
-    int big = m.kind == BRUTE;
+    int big = m.kind == BRUTE || m.kind == MANAGER;
     burst(m.x, m.y, 1600, big ? 20 : 11, HOT[m.el], big ? 260 : 190);
     addBoom(m.x, m.y, 24, big ? 24 : 12, m.el);
     jolt(big ? 7 : 3); audio::sfx(big ? FX_BOOM : FX_POP);
-    if (quirk == THIRSTY) hp = hp + 12 > 100 ? 100 : (int16_t)(hp + 12);
+    if (quirk == THIRSTY) heal(12);
+    if (quirk == REFUND) { guns[cur].left = guns[cur].mag; reload = 0; }
+    if (m.kind == INTERN) {                                 // takes everybody with it
+        addBoom(m.x, m.y, 32, 32, FIRE); jolt(8); audio::sfx(FX_BOOM);
+        for (Mob &o : mob) if (o.on && far(o.x - m.x, o.y - m.y) < 8192) hit(o, 40 + wave * 9, FIRE, NONE, 13);
+        if (far(px - m.x, py - m.y) < 6600) ouch(20);
+    }
     if (quirk == TANTRUM) {
         addBoom(m.x, m.y, 32, 32, m.el); jolt(7); audio::sfx(FX_BOOM);
         for (Mob &o : mob) if (o.on && far(o.x - m.x, o.y - m.y) < 8192) hit(o, d * 6 / 10, 0, NONE, 12);
     }
     xp += big ? 60 : 14;
-    if (xp >= level * 60 && level < 99) { xp -= level * 60; level++; hp = 100; say("PROMOTED! NO RAISE.", 12); audio::sfx(FX_LEVEL); }
-    if (big || fx::rndRange(0, 100) < 42) drop(m.x, m.y, findSeed(big ? 3 : 0), (uint8_t)(level + big));
+    if (xp >= level * 60 && level < 99) { xp -= level * 60; level++; hp = (int16_t)fullHp(); say("PROMOTED! NO RAISE.", 12); audio::sfx(FX_LEVEL); }
+    if (big || fx::rndRange(0, 100) < 40) drop(m.x, m.y, findSeed(m.kind == MANAGER ? 4 : big ? 3 : fx::rndRange(0, 100) < 25 * perk[DISCOUNT] ? 2 : 0), (uint8_t)(level + big));
+    else if (!mug.on && fx::rndRange(0, 100) < (hp < 50 ? 45 : 15)) mug = { m.x, m.y, true };
 }
 static void hit(Mob &m, int d, uint8_t el, uint8_t quirk, uint8_t popC) {
     if (!m.on) return;
     if (m.el == ACID) d = d * 5 / 4;
+    if (quirk == BULLY && m.hp == m.full) d *= 2;
     if (d < 1) d = 1;
     m.hp = (int16_t)(m.hp > d ? m.hp - d : 0); m.hurt = 5;
     addPop(m, d, popC);
@@ -158,13 +184,14 @@ static void strike(Mob &m, int d, const Gun &g) {
         return;
     }
 }
+static int power(int d) { return d * (100 + 15 * perk[PAY]) / 100; }
 static void explode(Ball &b) {
     const Gun g = guns[cur];                                // (a copy: a kill can't change it under us)
     b.t = 0;
     addBoom(b.x, b.y, 32, 34, g.el);
     burst(b.x, b.y, 1600, 16, HOT[g.el], 300);
     jolt(8); audio::sfx(FX_BOOM);
-    for (Mob &m : mob) { int d = far(m.x - b.x, m.y - b.y); if (m.on && d < 8600) hit(m, g.dmg * (14000 - d) / 14000, g.el, g.quirk, g.el ? ELEMENT_C[g.el] : 8); }
+    for (Mob &m : mob) { int d = far(m.x - b.x, m.y - b.y); if (m.on && d < 8600) hit(m, power(g.dmg) * (14000 - d) / 14000, g.el, g.quirk, g.el ? ELEMENT_C[g.el] : 8); }
 }
 static void fire() {
     Gun &g = guns[cur];
@@ -190,7 +217,7 @@ static void fire() {
         trail = { (uint16_t)(px + (ca >> 4) * (hitZ >> 4) / 64), (uint16_t)(py + (sa >> 4) * (hitZ >> 4) / 64), 8 };
         bool any = false;
         const Gun c = g;
-        for (int i = 0; i < MOBS; i++) if (got[i]) { any = true; strike(mob[i], c.dmg * got[i] * fx::rndRange(230, 283) / 256, c); }
+        for (int i = 0; i < MOBS; i++) if (got[i]) { any = true; strike(mob[i], power(c.dmg) * got[i] * fx::rndRange(230, 283) / 256, c); }
         if (!any) burst(trail.x - (ca >> 6), trail.y - (sa >> 6), 2000, 5, HOT[g.el], 90);
     }
     if (!g.left) reload = RELOAD[g.fam] + 16;
@@ -209,34 +236,65 @@ static void ouch(int d) {
 // ---------------------------------------------------------------------------
 // The game
 
-static void newWave() {
-    static const char *const LINE[10] = { "TESTERS, PLEASE HOLD STILL.", "THE WAIVER WAS NOT OPTIONAL.", "BIG ONE. AIM FOR THE BIG PART.",
-        "PLEASE RATE YOUR INJURIES.", "THAT NOISE IS A FEATURE.", "ANOTHER BIG ONE. SORRY.", "LEGAL SAYS HELLO.",
-        "SMOKE MEANS IT IS WORKING.", "MANAGEMENT SENT A FRIEND.", "OVERTIME IS UNPAID." };
-    wave++;
-    say(LINE[(wave - 1) % 9 + (wave > 9 && wave % 3)], 8, 170);
-    static const uint8_t AT[8][2] = { { 13, 1 }, { 1, 14 }, { 14, 14 }, { 1, 1 }, { 14, 8 }, { 8, 14 }, { 5, 8 }, { 13, 5 } };
-    int n = 2 + (wave + 1) / 2, k = fx::rndRange(0, 8);
-    if (n > MOBS) n = MOBS;
-    for (int i = 0; i < n; i++) {
-        Mob &m = mob[i];
-        for (int tries = 0; tries < 8; tries++) { k = (k + 1) & 7; if (far(AT[k][0] * 4096 - px, AT[k][1] * 4096 - py) > 5 * 4096) break; }
-        m.kind = wave % 3 == 0 && !i ? BRUTE : i % 3 == 2 ? EYE : GNASH;
-        static const uint16_t HP[3] = { 38, 28, 260 };
-        int f = HP[m.kind] * (100 + 28 * (wave - 1)) / 100;
-        m.hp = m.full = (int16_t)(f > 32000 ? 32000 : f);
-        m.x = (uint16_t)(AT[k][0] * 4096 + 2048 + i * 60); m.y = (uint16_t)(AT[k][1] * 4096 + 2048 - i * 50);
-        m.el = m.elT = m.hurt = 0; m.cool = 60; m.sees = false; m.on = true;
+static void spawn(uint8_t kind) {
+    for (Mob &m : mob) if (!m.on) {
+        int x = 13, y = 13;
+        for (int tries = 0; tries < 40; tries++) {          // somewhere open, a way off
+            x = fx::rndRange(1, 15); y = fx::rndRange(1, 15);
+            if (!mapAt(x, y) && far(x * 4096 + 2048 - px, y * 4096 + 2048 - py) > (tries < 25 ? 24000 : 14000)) break;
+        }
+        if (mapAt(x, y)) { x = 1; y = 14; }
+        static const uint16_t HP[5] = { 38, 28, 260, 24, 520 };
+        int f = HP[kind] * (100 + 28 * (wave - 1)) / 100;
+        m.kind = kind; m.hp = m.full = (int16_t)(f > 32000 ? 32000 : f);
+        m.x = (uint16_t)(x * 4096 + 2048); m.y = (uint16_t)(y * 4096 + 2048);
+        m.el = m.elT = m.hurt = m.round = 0; m.cool = 60; m.sees = false; m.on = true;
+        return;
     }
 }
-static void start() {
-    screen = PLAY;
-    px = 5 * 4096 + 2048; py = 5 * 4096 + 2048; pa = 0; lastA = 0;
-    hp = 100; shield = 500; shieldWait = 0; xp = kills = 0; level = 1; wave = 0; gap = 200; cur = 0; nearL = -1;
+static void spawnAny() {
+    int k = fx::rndRange(0, 10);
+    spawn(k > 7 && wave > 3 ? INTERN : k > 4 && wave > 1 ? EYE : GNASH);
+}
+static void newWave() {
+    static const char *const LINE[10] = { "TESTERS, PLEASE HOLD STILL.", "THE WAIVER WAS NOT OPTIONAL.", "PLEASE RATE YOUR INJURIES.",
+        "WE HIRED SOME INTERNS.", "THAT NOISE IS A FEATURE.", "LEGAL SAYS HELLO.", "SMOKE MEANS IT IS WORKING.",
+        "OVERTIME IS UNPAID.", "YOUR DESK HAS BEEN SOLD.", "HR HAS LEFT THE BUILDING." };
+    if (wave < 255) wave++;
+    reserve = (uint8_t)(wave > 14 ? 16 : wave + 2);
+    if (wave % 6 == 0) { spawn(MANAGER); say("THE REGIONAL MANAGER IS HERE.", 13, 200); }
+    else if (wave % 3 == 0) { spawn(BRUTE); say("BIG ONE. AIM FOR THE BIG PART.", 13, 170); }
+    else say(LINE[(wave < 6 ? wave - 1 - wave / 3 : fx::rndRange(0, 10))], 8, 170);
+    for (int i = 0; i < 2 + wave / 3 && i < 4; i++) { spawnAny(); reserve--; }
+}
+static void goTo(uint8_t s) {                               // a new site: fresh ground, no leftovers
+    site = s;
+    setMap(s);
+    for (int i = 0; i < 8; i++) colours[i] = SITE_C[s][i];
+    pal::init(colours); pal::setCycling(false);
+    px = 5 * 4096 + 2048; py = 5 * 4096 + 2048; pa = 0; lastA = 0; nearL = -1;
     for (Mob &m : mob) m.on = false;
     for (Loot &l : loot) l.on = false;
     for (Ball &b : ball) b.t = 0;
-    spit.t = arc.t = trail.t = 0;
+    for (Bit &b : bits) b.t = 0;
+    for (Boom &b : boom) b.t = 0;
+    for (Pop &p : pops) p.t = 0;
+    spit.t = arc.t = trail.t = 0; mug.on = false; reserve = 0; gap = 200; leaving = false;
+}
+static void offerPerks() {
+    screen = BENEFITS; deadT = 0; pickd = 0;
+    for (int i = 0; i < 3; i++) {
+        bool again;
+        do { offer[i] = (uint8_t)fx::rndRange(0, 6); again = perk[offer[i]] > 2; for (int j = 0; j < i; j++) again |= offer[j] == offer[i]; if (perk[0] + perk[1] + perk[2] + perk[3] + perk[4] + perk[5] > 9) again = i && (offer[i] == offer[0] || (i > 1 && offer[i] == offer[1])); } while (again);
+    }
+    audio::sfx(FX_LEVEL);
+}
+static void start() {
+    screen = PLAY;
+    memset(perk, 0, sizeof perk);
+    goTo(0);
+    hp = 100; shield = 500; shieldWait = 0; xp = kills = 0; level = 1; wave = 0; cur = 0;
+    flash = 0; coolT = 0; hurtT = 0; shake = 0;
     do rollGun(guns[0], findSeed(0), 1); while (guns[0].fam != PISTOL || guns[0].rarity > 1);
     do rollGun(guns[1], findSeed(0), 1); while (guns[1].fam == PISTOL || guns[1].fam == LAUNCHER || guns[1].rarity > 1);
     reload = 0; swapT = 0; showT = 68; cyc = 999; kick = 0;
@@ -250,23 +308,27 @@ static void moveMob(Mob &m, int i) {
     if (m.el == FIRE && t60 % 6 == 0) burst(m.x, m.y, 1800, 1, HOT[FIRE], 40);
     if (m.cool) m.cool--;
     if ((t60 + i) % 10 == 0) m.sees = ::sees(m.x, m.y);
+    if (m.kind == MANAGER && (t60 + i) % 420 == 0) { spawn(INTERN); say("MEET YOUR NEW COLLEAGUE.", 12); }
     int ex = px - m.x, ey = py - m.y, d = far(ex, ey);
-    static const uint8_t SPEED[3] = { 60, 44, 33 }, HURT[3] = { 10, 9, 26 };
-    int sp = SPEED[m.kind] + (wave > 20 ? 20 : wave), reach = m.kind == EYE ? 16000 : 4300;
+    static const uint8_t SPEED[5] = { 60, 44, 33, 92, 30 }, HURT[5] = { 10, 9, 26, 0, 17 };
+    int sp = SPEED[m.kind] + (wave > 20 ? 20 : wave), reach = m.kind == EYE ? 16000 : m.kind == MANAGER ? 20000 : 4300;
     if (m.el == ICE) sp /= 3;
     if (m.el == SHOCK && (t60 & 16)) sp = 0;
     if (d > reach || !m.sees) {
-        if (!m.sees) {                                      // round the walls, a tile at a time
+        if (!m.sees || m.round) {                           // round the walls, a tile at a time
             int tx = m.x >> 12, ty = m.y >> 12, k = wayFrom(tx, ty);
             tx += k == 0 ? 1 : k == 1 ? -1 : 0; ty += k == 2 ? 1 : k == 3 ? -1 : 0;
             ex = tx * 4096 + 2048 - m.x; ey = ty * 4096 + 2048 - m.y; d = far(ex, ey);
         }
-        int mx = ex * sp / (d + 1), my = ey * sp / (d + 1);
+        int mx = ex * sp / (d + 1), my = ey * sp / (d + 1), wasX = m.x, wasY = m.y;
         if (m.kind == EYE || open(m.x + mx, m.y)) if (!mapAt((m.x + mx * 8) >> 12, m.y >> 12)) m.x = (uint16_t)(m.x + mx);
         if (m.kind == EYE || open(m.x, m.y + my)) if (!mapAt(m.x >> 12, (m.y + my * 8) >> 12)) m.y = (uint16_t)(m.y + my);
+        if (m.round) m.round--;
+        else if (far(m.x - wasX, m.y - wasY) < sp / 2) m.round = 90;     // caught on a corner: go round it
     }
     if (m.sees && !m.cool && far(px - m.x, py - m.y) < reach + 500) {
-        if (m.kind == EYE) { if (!spit.t) { spit = { m.x, m.y, (uint16_t)px, (uint16_t)py, 40 }; m.cool = 150; } }
+        if (m.kind == INTERN) { kill(m, NONE, 0); return; }
+        if (m.kind == EYE || m.kind == MANAGER) { if (!spit.t) { spit = { m.x, m.y, (uint16_t)px, (uint16_t)py, 40, HURT[m.kind] }; m.cool = m.kind == EYE ? 150 : 70; } }
         else { m.cool = 76; ouch(HURT[m.kind]); }
     }
     for (int j = 0; j < MOBS; j++) if (j != i && mob[j].on) {  // elbow room
@@ -286,14 +348,15 @@ static void look() {                                        // the loot in front
 static void steps(uint8_t held, uint8_t hits) {             // 1/60 s of play
     bool strafe = (held & B_BUTTON) && (held & (LEFT_BUTTON | RIGHT_BUTTON));
     if (!strafe) { if (held & LEFT_BUTTON) pa -= 290; if (held & RIGHT_BUTTON) pa += 290; }
-    int v = held & UP_BUTTON ? 145 : held & DOWN_BUTTON ? -105 : 0;
-    int s = strafe ? (held & RIGHT_BUTTON ? 115 : -115) : 0;
+    int quick = 100 + 12 * perk[SHOES], v = (held & UP_BUTTON ? 145 : held & DOWN_BUTTON ? -105 : 0) * quick / 100;
+    int s = strafe ? (held & RIGHT_BUTTON ? 115 : -115) * quick / 100 : 0;
     int ca = cos14(pa), sa = sin14(pa), dx = (ca * v - sa * s) >> 14, dy = (sa * v + ca * s) >> 14;
     if (open(px + dx, py)) px += dx;
     if (open(px, py + dy)) py += dy;
     walking = v || s;
-    if (shieldWait) shieldWait--; else if (shield < 500) shield += 2;
-    if (reload && !--reload) guns[cur].left = guns[cur].mag;
+    if (shieldWait) shieldWait--; else if (shield < fullShield()) shield += 2;
+    for (int k = (int)(t60 % 3) < perk[COFFEE] ? 2 : 1; k && reload; k--) if (!--reload) guns[cur].left = guns[cur].mag;
+    if (mug.on && hp < fullHp() && far(mug.x - px, mug.y - py) < 3000) { mug.on = false; heal(30); say("COFFEE. +30 HEALTH.", 9); audio::sfx(FX_TAKE); }
     if (hits & SELECT_BUTTON) { cur ^= 1; swapT = 28; reload = 0; showT = 0; flash = 0; cyc = 999; audio::sfx(FX_CLICK); for (Ball &b : ball) b.t = 0; }
     look();
     if ((hits & B_BUTTON) && nearL >= 0) {
@@ -310,7 +373,7 @@ static void steps(uint8_t held, uint8_t hits) {             // 1/60 s of play
 static void step(uint8_t held, uint8_t hits) {
     t60++;
     if (screen == PLAY) steps(held, hits);
-    else deadT++;
+    else if (deadT < 1000) deadT++;                         // (it once ran past what it could hold: no restart)
     sway += (((int16_t)(pa - lastA) * 6) - sway) >> 3; lastA = pa;
     kick = kick * 3662 >> 12;
     if (cyc < 999) cyc++;
@@ -325,9 +388,14 @@ static void step(uint8_t held, uint8_t hits) {
     if (arc.t) arc.t--;
     int alive = 0;
     for (int i = 0; i < MOBS; i++) if (mob[i].on) { moveMob(mob[i], i); alive += mob[i].on; }
-    if (screen == PLAY && !alive && --gap <= 0) { gap = 190; newWave(); }
-    if (!alive && wave && gap == 189) hp = hp + 25 > 100 ? 100 : (int16_t)(hp + 25);    // a wave cleared
-    if (spit.t && !--spit.t && far(px - spit.tx, py - spit.ty) < 2700) ouch(9);
+    if (screen == PLAY) {
+        if (reserve && (alive < 2 || (alive < MOBS - 1 && t60 % 150 == 0))) { spawnAny(); reserve--; }
+        else if (!alive && !reserve) {                      // a wave cleared
+            if (!gap) { heal(25); leaving = wave % 3 == 0; gap = leaving ? 560 : 200; }
+            else if (!--gap) { if (leaving) offerPerks(); else newWave(); }
+        }
+    }
+    if (spit.t && !--spit.t && far(px - spit.tx, py - spit.ty) < 2700) ouch(spit.hurt);
     for (Ball &b : ball) if (b.t) {
         int cx = cos14(b.a) >> 6, cy = sin14(b.a) >> 6;
         b.t--;
@@ -459,6 +527,15 @@ static char *num(char *b, unsigned v) {
 }
 static void drawFx() {
     int X, Y, z;
+    if (mug.on && project(mug.x, mug.y, X, z) && (unsigned)X < 128 && colD[X] > z) {        // a mug, steaming
+        int h = 360448 / z, s = h / 9 < 2 ? 2 : h / 9, y = HZ + (h * 113 >> 8) - s * 2;
+        if (y < VH) {
+            int t = VH - y < s * 2 ? VH - y : s * 2;
+            gfx_fillRect(X - s - 1, y - 1, s * 2 + s / 2 + 3, t + 1, 0); gfx_fillRect(X + s, y + s / 3, s / 2 + 1, s, 8); gfx_fillRect(X - s, y, s * 2, t, 8); gfx_fillRect(X - s, y, s * 2, s / 3 + 1, 3);
+            if (t > s) gfx_fillRect(X - s / 2, y + s * 2 / 3 + 1, s, s * 2 / 3, 9);
+            for (int i = 1; i < s; i++) gfx_pixel(X + (sin14((uint16_t)(t60 * 900 + i * 6000)) * s >> 16), y - 2 - i, 8);
+        }
+    }
     for (Boom &b : boom) if (b.t && spot(b.x, b.y, 1720, X, Y, z)) {
         int u = 256 - b.t * 256 / b.T, r = b.r * 18000 / z * (90 + fx::ease(fx::OUT_CUBIC, u, 256) * 166 / 256) / 256;
         star(X, Y, r > 70 ? 70 : r, b.el, (uint16_t)(b.x * 37 + (b.t >> 2) * 9973), b.t > 10 ? (flash ? 3 : 4) : 2);
@@ -536,8 +613,8 @@ static void hud() {
     char b[16], *e;
     const Gun &g = guns[cur];
     gfx_fillRect(0, VH, 128, 22, 0); gfx_hline(0, VH, 128, 15);
-    text35(2, VH + 3, "HP", 14); bar(12, VH + 3, 36, hp, 100, hp < 30 ? 13 : 9);
-    text35(2, VH + 10, "SH", 14); bar(12, VH + 10, 36, shield, 500, 10);
+    text35(2, VH + 3, "HP", 14); bar(12, VH + 3, 36, hp, fullHp(), hp < 30 ? 13 : 9);
+    text35(2, VH + 10, "SH", 14); bar(12, VH + 10, 36, shield, fullShield(), 10);
     text35(num(b, level) ? 53 : 0, VH + 3, "LV", 12); text35(62, VH + 3, b, 12); bar(53, VH + 10, 18, xp, level * 60, 12);
     if (reload) { e = b; memcpy(b, "RELOAD", 7); } else { e = num(b, g.left); *e++ = '/'; num(e, g.mag); }
     text35(126 - text35Width(b), VH + 3, b, reload ? 13 : 8);
@@ -549,12 +626,14 @@ static void hud() {
         int w = text35(2, VH + 17, "WAVE ", 14); num(b, wave); text35(2 + w, VH + 17, b, 8);
         num(b, kills); w = text35Width(b); text35(126 - w, VH + 17, b, 8); text35(126 - w - 24, VH + 17, "KILLS", 14);
     }
-    // Radar.
-    gfx_fillRect(109, 1, 18, 18, 0);
-    for (int y = 0; y < 16; y++) for (int x = 0; x < 16; x++) if (mapAt(x, y)) gfx_pixel(110 + x, 2 + y, 15);
-    for (const Loot &l : loot) if (l.on) gfx_pixel(110 + (l.x >> 12), 2 + (l.y >> 12), RARITY_C[l.rarity]);
-    for (const Mob &m : mob) if (m.on) gfx_pixel(110 + (m.x >> 12), 2 + (m.y >> 12), 13);
-    if (t60 & 16) gfx_pixel(110 + (px >> 12), 2 + (py >> 12), 8);
+    // Radar: the 16 tiles of the site, a little over a pixel each.
+    gfx_fillRect(107, 1, 20, 20, 0);
+    for (int y = 0; y < 18; y++) for (int x = 0; x < 18; x++) if (mapAt(x * 57 >> 6, y * 57 >> 6)) gfx_pixel(108 + x, 2 + y, 15);
+    auto dot = [](int x, int y, uint8_t c) { gfx_pixel(108 + (x * 18 >> 16), 2 + (y * 18 >> 16), c); };
+    for (const Loot &l : loot) if (l.on) dot(l.x, l.y, RARITY_C[l.rarity]);
+    if (mug.on) dot(mug.x, mug.y, 9);
+    for (const Mob &m : mob) if (m.on) dot(m.x, m.y, 13);
+    if (t60 & 16) dot(px, py, 8);
 }
 
 static void drawPlay() {
@@ -574,8 +653,21 @@ static void drawPlay() {
         middle(31, "EMPLOYEE TERMINATED", 13);
         memcpy(b, "WAVE ", 5); e = num(b + 5, wave); memcpy(e, "  BEST ", 7); num(e + 7, best); middle(43, b, 8);
         e = num(b, kills); memcpy(e, " KILLS", 7); middle(52, b, 8);
-        middle(62, "PERSONNEL FILE CLOSED.", 14);
+        static const char *const TITLE_N[6] = { "TITLE: UNPAID INTERN", "TITLE: TEMP", "TITLE: TESTER", "TITLE: SENIOR TESTER", "TITLE: KNOWN LIABILITY", "TITLE: SHAREHOLDER" };
+        middle(62, TITLE_N[wave / 3 > 5 ? 5 : wave / 3], 14);
         if (deadT > 60 && (t60 & 32)) middle(75, "A REAPPLY", 12);
+        return;
+    }
+    if (screen == BENEFITS) {
+        gfx_fillRect(6, 12, 116, 84, 0); gfx_rect(6, 12, 116, 84, 12);
+        middle(17, "PICK A BENEFIT", 12);
+        for (int i = 0; i < 3; i++) {
+            int y = 27 + i * 20, on = i == pickd;
+            if (on) gfx_fillRect(10, y, 108, 18, 1);
+            text35(20, y + 3, PERK_N[offer[i]], on ? 12 : 8); text35(20, y + 10, PERK_D[offer[i]], on ? 8 : 14);
+            if (on) text35(13, y + 6, ">", 12);
+        }
+        middle(88, "A ACCEPT", (t60 & 32) ? 8 : 14);
         return;
     }
     if (screen == PAUSE) {
@@ -600,8 +692,12 @@ static void drawPlay() {
         int w = text35Width(b) + 6;
         gfx_fillRect(64 - w / 2, 92, w, 9, 0); text35(67 - w / 2, 94, b, RARITY_C[guns[cur].rarity]);
     }
+    if (leaving && screen == PLAY && !msgT) {
+        char b[24], *e; memcpy(b, "GRAB YOUR LOOT. ", 16); e = num(b + 16, gap / 60 + 1); *e = 0;
+        int w = text35Width(b) + 6; gfx_fillRect(54 - w / 2, 5, w, 9, 0); text35(57 - w / 2, 7, b, 12);
+    }
     if (msgT) {                                             // clear of the radar, or under it
-        int w = text35Width(msg) + 6, x = w > 104 ? 64 - w / 2 : 54 - w / 2, y = w > 104 ? 20 : 5;
+        int w = text35Width(msg) + 6, x = w > 104 ? 64 - w / 2 : 54 - w / 2, y = w > 104 ? 22 : 5;
         gfx_fillRect(x, y, w, 9, 0); text35(x + 3, y + 2, msg, msgC);
     }
 }
@@ -636,10 +732,13 @@ static void robotPlays(uint8_t &held, uint8_t &hits) {
 extern uint16_t mostFaces, mostCorners, lost;
 static bool hook(char c, const char *args) {
     switch (c) {
-    case 'G': { char b[120]; snprintf(b, sizeof b, "scr=%d wave=%d kills=%d hp=%d lv=%d mobs=%d near=%d gun=%d/%d faces=%d corners=%d lost=%d", screen, wave, kills, hp, level,
+    case 'G': { char b[140]; snprintf(b, sizeof b, "scr=%d wave=%d kills=%d best=%d hp=%d lv=%d mobs=%d near=%d gun=%d/%d faces=%d corners=%d lost=%d", screen, wave, kills, best, hp, level,
                 mob[0].on + mob[1].on + mob[2].on + mob[3].on + mob[4].on, nearL, guns[cur].fam, guns[cur].rarity, mostFaces, mostCorners, lost); dbg::print(b); dbg::print("\n"); return true; }
     case 'E': { int f = dbg::parseNum(args, 10), r = dbg::parseNum(args, 10); do rollGun(guns[cur], findSeed(r), level); while (guns[cur].fam != f || guns[cur].rarity < r); showT = 0; reload = 0; return true; }   // E family rarity
-    case 'W': wave = (uint8_t)(dbg::parseNum(args, 10) - 1); gap = 1; for (Mob &m : mob) m.on = false; return true;
+    case 'M': { int k = dbg::parseNum(args, 10); for (Mob &m : mob) if (!m.on) { m = {}; m.kind = (uint8_t)k; m.hp = m.full = 900; m.x = (uint16_t)(px + (cos14(pa) * 7 >> 4) + (sin14(pa) >> 2)); m.y = (uint16_t)(py + (sin14(pa) * 7 >> 4) - (cos14(pa) >> 2)); m.cool = 200; m.on = true; break; } mug = { (uint16_t)(px + (cos14(pa) * 6 >> 4)), (uint16_t)(py + (sin14(pa) * 6 >> 4)), true }; return true; }     // M kind: one in front of you
+    case 'B': offerPerks(); return true;
+    case 'T': goTo((uint8_t)dbg::parseNum(args, 10)); return true;
+    case 'W': wave = (uint8_t)(dbg::parseNum(args, 10) - 1); for (Mob &m : mob) m.on = false; gap = 0; newWave(); return true;
     case 'D': drop(px + (cos14(pa) >> 2) + (cos14(pa) >> 5), py + (sin14(pa) >> 2) + (sin14(pa) >> 5), findSeed(dbg::parseNum(args, 10)), level); return true;
     case 'A': robot = !robot; robotT = t60; return true;
     case 'H': hp = (int16_t)dbg::parseNum(args, 10); return true;
@@ -666,13 +765,11 @@ static bool hook(char c, const char *args) {
 
 void setup() {
     chgame.boot();
-    dbg::begin("GNCO 0.1");
+    dbg::begin("GNCO 0.2");
     gfx_begin(GFX_DIV2, GFX_12BPP);
-    pal::init(COLOURS);
-    pal::setCycling(false);
     audio::begin(SOUNDS, sizeof SOUNDS / sizeof SOUNDS[0]);
     chgame.setFrameRate(250);                               // as fast as it will go
-    px = 5 * 4096 + 2048; py = 5 * 4096 + 2048;
+    goTo(0);
     rollGun(nearG, findSeed(2), 1);
 #if CHGAME_DEBUG
     dbg::hook = hook;
@@ -703,7 +800,21 @@ void loop() {
         owed = 0;
         if (pend & START_BUTTON) screen = PLAY;
         if (pend & SELECT_BUTTON) numbers = !numbers;
-        if (pend & B_BUTTON) screen = TITLE;
+        if (pend & B_BUTTON) { goTo(0); wave = 0; screen = TITLE; rollGun(nearG, findSeed(1), 1); }
+        pend = 0;
+    } else if (screen == BENEFITS) {
+        while (owed >= 16667) { owed -= 16667; t60++; if (deadT < 1000) deadT++; }
+        if (pend & UP_BUTTON) { pickd = (uint8_t)((pickd + 2) % 3); audio::sfx(FX_CLICK); }
+        if (pend & DOWN_BUTTON) { pickd = (uint8_t)((pickd + 1) % 3); audio::sfx(FX_CLICK); }
+#if CHGAME_DEBUG
+        if (robot && deadT > 60) { pickd = (uint8_t)(t60 % 3); pend = A_BUTTON; }
+#endif
+        if ((pend & A_BUTTON) && deadT > 30) {
+            perk[offer[pickd]]++;
+            if (offer[pickd] == DENTAL) heal(25);
+            goTo((uint8_t)((site + 1) % SITES));
+            screen = PLAY; say(SITE_N[site], 12, 180); audio::sfx(FX_TAKE);
+        }
         pend = 0;
     } else {
         if (screen == PLAY && (pend & START_BUTTON)) { screen = PAUSE; pend = 0; owed = 0; }

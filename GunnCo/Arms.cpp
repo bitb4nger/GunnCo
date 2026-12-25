@@ -5,7 +5,7 @@
 const char *const RARITY[5] = { "COMMON", "UNCOMMON", "RARE", "EPIC", "LEGENDARY" };
 const char *const FAMILY[6] = { "PISTOL", "SMG", "RIFLE", "SHOTGUN", "SNIPER", "LAUNCHER" };
 const char *const ELEMENT[5] = { "", "FIRE", "SHOCK", "ICE", "ACID" };
-const char *const QUIRK[5] = { "", "SPLITS EVERY SHOT", "KILLS HEAL YOU", "HITS SPREAD", "KILLS EXPLODE" };
+const char *const QUIRK[7] = { "", "SPLITS EVERY SHOT", "KILLS HEAL YOU", "HITS SPREAD", "KILLS EXPLODE", "KILLS REFILL IT", "HURTS THE UNHURT" };
 const uint8_t RARITY_C[5] = { 8, 9, 10, 11, 12 }, ELEMENT_C[5] = { 14, 13, 2, 10, 9 };
 
 static const char PRE[24][10] = { "RUSTY", "TWITCHY", "GREEDY", "HEAVY", "SNEERING", "LUCKY", "FERAL", "POLITE", "CURSED", "CHUNKY",
@@ -14,7 +14,7 @@ static const char NOUN[6][5][11] = {
     { "PEASHOOTER", "SIDEARM", "STINGER", "SNUB", "HANDSHAKE" }, { "BUZZER", "CHATTERBOX", "HOSE", "HORNET", "GOSSIPER" },
     { "LONGARM", "RATTLER", "MARSHAL", "DRUMMER", "NEGOTIATOR" }, { "DOORBELL", "BOOMSTICK", "GREETER", "WIDOWER", "KNOCKER" },
     { "NEEDLE", "TELEGRAM", "LONG WORD", "STARGAZER", "MEMO" }, { "THUMPER", "MAILBOX", "KETTLE", "OVERTIME", "SEVERANCE" } };
-static const char LEG[5][9] = { "", "TWINS", "THIRSTY", "GOSSIP", "TANTRUM" };
+static const char LEG[7][9] = { "", "TWINS", "THIRSTY", "GOSSIP", "TANTRUM", "REFUND", "BULLY" };
 
 // Damage, shots a second (tenths), magazine, pellets, spread.
 static const uint8_t BASE[6][5] = { { 14, 40, 12, 1, 2 }, { 7, 100, 32, 1, 5 }, { 12, 65, 24, 1, 3 }, { 7, 16, 6, 7, 11 }, { 62, 11, 5, 1, 0 }, { 60, 14, 4, 1, 0 } };
@@ -45,7 +45,7 @@ void rollGun(Gun &g, uint32_t seed, uint8_t lv) {
     g.el = upTo(100) < 25u + g.rarity * 17u ? (uint8_t)(1 + upTo(4)) : 0;
     g.colour = (uint8_t)upTo(6); g.barrel = (uint8_t)upTo(4); g.stock = (uint8_t)upTo(4); g.clip = (uint8_t)upTo(3); g.scope = (uint8_t)upTo(3);
     g.pre = (uint8_t)upTo(24); g.noun = (uint8_t)upTo(5);
-    g.quirk = g.rarity == 4 ? (uint8_t)(1 + upTo(4)) : 0;
+    g.quirk = g.rarity == 4 ? (uint8_t)(1 + upTo(6)) : 0;
     g.pellets = b[3]; g.spread = b[4];
     if (g.quirk == SPLIT) { g.pellets *= 2; g.spread += 3; }
     g.left = g.mag;

@@ -8,7 +8,7 @@ inline int cos14(uint16_t a) { return sin14((uint16_t)(a + 16384)); }
 // Arms.cpp: a gun is a number and a level; everything else is worked out from them.
 enum Family : uint8_t { PISTOL, SMG, RIFLE, SHOTGUN, SNIPER, LAUNCHER };
 enum Element : uint8_t { PLAIN, FIRE, SHOCK, ICE, ACID };
-enum Quirk : uint8_t { NONE, SPLIT, THIRSTY, GOSSIP, TANTRUM };     // legendaries only
+enum Quirk : uint8_t { NONE, SPLIT, THIRSTY, GOSSIP, TANTRUM, REFUND, BULLY };     // legendaries only
 struct Gun {
     uint32_t seed;
     uint16_t dmg;                           // a pellet's
@@ -20,12 +20,14 @@ void rollGun(Gun &g, uint32_t seed, uint8_t lv);
 uint32_t findSeed(uint8_t minRarity);       // a random gun at least this rare
 int gunDps(const Gun &g);
 void gunName(const Gun &g, char *out);      // up to 20 letters and a 0
-extern const char *const RARITY[5], *const FAMILY[6], *const ELEMENT[5], *const QUIRK[5];
+extern const char *const RARITY[5], *const FAMILY[6], *const ELEMENT[5], *const QUIRK[7];
 extern const uint8_t RARITY_C[5], ELEMENT_C[5];
 
 // World.cpp
 extern int32_t px, py; extern uint16_t pa;  // the player: 1/4096 tiles, 65536 to a turn
 extern uint16_t colD[128];                  // each column's wall distance, 1/4096 tiles
+constexpr int SITES = 4;
+void setMap(int site);
 int mapAt(int tx, int ty);
 void castWalls();                           // no drawing: may run while a frame goes out
 void drawWalls();
