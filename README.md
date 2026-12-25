@@ -11,7 +11,7 @@ they're ridiculous.
 
 *Recorded from version 0.3 in the simulator.*
 
-This is version 0.5: solo, or two players over LoRa.
+This is version 0.6: solo, or two players over LoRa.
 
 ## What's here
 
@@ -76,10 +76,10 @@ other.
 
 ### Guns
 
-There are 1,060 gun shapes, in six body colours, with five rarities and four
+There are 2,664 gun shapes, in six body colours, with five rarities and four
 elements on top. Here are twelve of them.
 
-![Snipers, launchers, pistols and shotguns, side on](guns.png)
+![Twelve guns, side on](guns.png)
 
 ### Legendaries
 

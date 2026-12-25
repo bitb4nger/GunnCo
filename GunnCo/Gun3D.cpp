@@ -11,8 +11,8 @@ struct Face {
     uint32_t v : 9, n : 4, il : 3, ir : 3, y0 : 7;      // its corners in the pool, how many; the edges' next corner; the first line
     uint8_t nl, nr, y1, col;        // the lines the edges last to; the last line; two colours, dithered
 };
-static_assert(sizeof(Face) == 32, "every byte of a face is 88 bytes of RAM");
-static const int MAXF = 88, POOL = 374;
+static_assert(sizeof(Face) == 32, "every byte of a face is 90 bytes of RAM");
+static const int MAXF = 90, POOL = 386;
 static Face face[MAXF];
 static struct { int16_t x, y; } pool[POOL];     // 1/16 pixels
 static uint8_t order[MAXF];
@@ -164,10 +164,10 @@ static void tubeAt(int x, int y, int z, int r, int r2, int l, uint16_t ramp, Tag
     addFace(s, ix, n, ez, { c.x + C.x, c.y + C.y, c.z + C.z }, ramp, P->lit);
 }
 
-// The parts, as a table: twelve bytes each, in 1/16 units.
-enum When : uint8_t { ANY, WHOLE, SCOPED, BIG, SMALL, ELEM, NOELEM, ONE, TWO, Q1, Q2, Q3, SPLITS, PLAINQ, C0, C1, C2, S0, S1, MIRROR = 128 };
+// The parts, as a table: ten bytes each, in 1/16 units.
+enum When : uint8_t { ANY, WHOLE, SCOPED, BIG, SMALL, ELEM, NOELEM, ONE, TWO, Q1, Q2, Q3, SPLITS, PLAINQ, C0, C1, C2, S0, S1, K1, K2, K3, MIRROR = 64 };     // K2: not on legendaries, whose own part goes there
 enum Ink : uint8_t { iBODY, iTRIM, iGLOW, iSTEEL, iDARK, iTIMBER, iHAZARD, iHOLE, iSHELL, iBLOOD, iCASH, iBONE };
-struct Part { uint8_t kind, when, var; int8_t x; uint8_t w, h; int16_t y, z, l; };      // kind: a box? its tag, its ink
+struct Part { uint8_t kind; int8_t x; uint8_t w, h; int16_t z : 11; uint16_t var : 5; int16_t y : 9; uint16_t when : 7; uint16_t l; };      // kind: a box? its tag, its ink
 // What a roll does to a part (longer barrels, bigger magazines), and how many there are.
 struct Vary { uint8_t zq, lq, ym, hm, n, dz; };
 static const Vary VARY[] = { { 0, 0, 0, 0, 1, 0 },
@@ -176,8 +176,8 @@ static const Vary VARY[] = { { 0, 0, 0, 0, 1, 0 },
     { 8, 16, 0, 0, 1, 0 }, { 16, 0, 0, 0, 1, 0 }, { 0, 0, 0, 0, 2, 70 }, { 0, 0, 0, 0, 4, 37 }, { 0, 0, 0, 0, 2, 58 },        // 11-15
     { 0, 0, 0, 0, 4, 30 }, { 0, 0, 0, 0, 2, 160 }, { 0, 0, 0, 0, 2, 56 }, { 0, 0, 14, 28, 1, 0 } };                              // 16-19
 #define K(box, ink, tag) (uint8_t)((box) << 7 | (tag) << 4 | (ink))
-#define RB(c, v, x, y, z, w, h, l, ink, tag) { K(1, ink, tag), (uint8_t)(c), v, x, w, h, y, z, l }
-#define RT(c, v, x, y, z, r, r2, l, ink, tag) { K(0, ink, tag), (uint8_t)(c), v, x, r, r2, y, z, l }
+#define RB(c, v, x, y, z, w, h, l, ink, tag) { K(1, ink, tag), x, w, h, z, v, y, (c), l }
+#define RT(c, v, x, y, z, r, r2, l, ink, tag) { K(0, ink, tag), x, r, r2, z, v, y, (c), l }
 #define B(c, x, y, z, w, h, l, ink, tag) RB(c, 0, Q(x), Q(y), Q(z), Q(w), Q(h), Q(l), ink, tag)
 #define T(c, x, y, z, r, l, ink, tag) RT(c, 0, Q(x), Q(y), Q(z), Q(r), Q(r), Q(l), ink, tag)
 static const Part PART[] = {
@@ -187,7 +187,9 @@ static const Part PART[] = {
     B(ANY, 0, -3.6, -.4, 2.2, 6.4, 3.4, iDARK, FIXED), B(ANY, 0, -3.6, -.4, 2.5, 3.6, 2, iBODY, FIXED), RB(ANY, 19, 0, Q(-7.2), Q(-.4), 40, Q(1.2), Q(3.8), iTRIM, MAG),
     B(ANY, 0, -1.6, 3.6, .6, .6, 3.4, iSTEEL, FIXED), B(ANY, 0, 3.9, 9.4, .5, .8, .7, iTRIM, SLIDE),
     B(SCOPED, 0, 4.4, 2.5, 1.8, 1.8, 2.6, iGLOW, SLIDE), T(ELEM, 0, -.9, 8, 1, 4, iGLOW, FIXED),
-#define END0 12
+    RB(K1, 3, 0, Q(2.3), 214, 58, 52, 44, iBODY, FIXED), RB(K1, 3, 0, Q(2.3), 214, 62, 20, 12, iTRIM, FIXED), RB(K2, 3, 0, 4, 232, 9, 24, 150, iSTEEL, FIXED),
+    T(K3, 0, 1.6, 4, 2.7, 5, iSTEEL, FIXED), T(K3, 0, 1.6, 4, 2.9, 1, iTRIM, FIXED),
+#define END0 17
     // SMG.
     B(ANY, 0, 1.2, 3, 3.6, 4.2, 13, iBODY, FIXED), B(ANY, 0, 3.6, 3, 2, .9, 12, iSTEEL, FIXED), RT(ANY, 2, 0, Q(1.6), 192, 32, 32, 112, iDARK, FIXED),
     RT(ANY, 13, 0, Q(1.6), Q(10.2), 37, 37, 11, iSTEEL, FIXED), RT(ANY, 0, 0, Q(1.6), Q(10.2) + 35, 37, 37, 11, iTRIM, FIXED), RT(Q1, 0, 0, Q(1.6), Q(10.2) + 105, 37, 37, 11, iTRIM, FIXED),
@@ -195,8 +197,12 @@ static const Part PART[] = {
     RT(ANY, 3, 0, Q(1.6), 272, 16, 16, 64, iSTEEL, FIXED),
     B(ANY, 0, -3.6, -1.5, 2.1, 5.6, 3, iDARK, FIXED), RB(ANY, 4, 0, Q(-4.6), 80, 30, Q(7.4), 48, iSTEEL, MAG), RB(ANY, 5, 0, -128, 80, 35, 16, 54, iTRIM, MAG),
     B(ANY, -1.95, 1.5, 3, .3, 1, 8, iTRIM, FIXED), B(ANY, 1.6, 4, 0, 1.8, 1, 1.4, iSTEEL, SLIDE), B(WHOLE, 0, 1, -7, 1.2, 2.6, 7, iSTEEL, FIXED),
-    T(SCOPED, 0, 5.4, 3, 1.3, 4, iDARK, FIXED), T(ELEM, 0, -1.4, 11.5, 1.2, 5, iGLOW, FIXED),
-#define END1 (END0 + 17)
+    T(S1, 0, 5.4, 3, 1.3, 4, iDARK, FIXED), T(ELEM, 0, -1.4, 11.5, 1.2, 5, iGLOW, FIXED),
+    B(BIG, 0, 5.8, 3, 3.4, 3, 2.4, iDARK, FIXED), B(BIG, 0, 6, 1.7, 2.4, 1.8, .3, iGLOW, FIXED),
+    B(K1, 0, -2.4, 13, 1.8, 5.4, 2.2, iBODY, FIXED), B(K1, 0, -5.4, 13, 2.3, 1, 2.8, iTRIM, FIXED),
+    B(K2, -5, 1.4, 6, 7, 1.8, 2.8, iSTEEL, MAG), B(K2, -7.9, 1.4, 6, 1.2, 2.2, 3.2, iTRIM, MAG),
+    B(K3, 0, 5, 10, 7.5, 1.6, 6.5, iDARK, FIXED), B(K3, 0, 6, 10, 3, .8, 3, iTRIM, FIXED),
+#define END1 (END0 + 25)
     // Rifle.
     B(ANY, 0, 1.2, 3, 3.2, 4.4, 14, iBODY, FIXED), B(ANY, 0, 1.4, 14, 3.4, 3.4, 10, iTIMBER, FIXED), RB(ANY, 14, 0, Q(1.4), Q(10.6), 59, 26, 16, iDARK, FIXED),
     RT(ANY, 6, 0, Q(1.8), 368, 15, 15, 160, iSTEEL, FIXED),
@@ -205,7 +211,9 @@ static const Part PART[] = {
     B(WHOLE, 0, .2, -9, 2.2, 3.6, 10, iBODY, FIXED), B(WHOLE, 0, -.6, -13.6, 2.6, 6, 1.4, iDARK, FIXED),
     T(BIG, 0, 5, 4, 1.7, 9, iDARK, FIXED), T(BIG, 0, 5, 8.6, 2, .6, iGLOW, FIXED), T(SMALL, 0, 5, 4, 1.3, 5, iDARK, FIXED), T(SMALL, 0, 5, 6.6, 1.4, .6, iGLOW, FIXED),
     B(ANY, 0, 3.7, 4, 1, 1.4, 2, iSTEEL, FIXED), B(ELEM, 0, 3.4, 14, 1.2, .9, 9, iGLOW, FIXED),
-#define END2 (END1 + 17)
+    RB(K1, 10, 0, 4, 470, 9, 26, 170, iSTEEL, FIXED), B(K2, -3.6, 1, 6, 3.4, 5, 5, iHAZARD, FIXED), B(K2, -3.6, 3.7, 6, 3.7, .7, 5.4, iDARK, FIXED),
+    T(K3, 0, -1.6, 17, 2.1, 12, iSTEEL, FIXED), T(K3, 0, -1.6, 23, 2.4, 2, iTRIM, FIXED), RT(K3, 0, 0, Q(-1.6), 385, 28, 28, 0, iHOLE, FIXED),
+#define END2 (END1 + 23)
     // Shotgun.
     B(ANY, 0, 1, 2, 3.8, 4.6, 11, iBODY, FIXED),
     RT(ONE, 1, 0, Q(2.4), 272, 28, 28, 320, iSTEEL, FIXED), RT(ONE, 3, 0, Q(2.4), Q(26.6), 34, 34, 26, iTRIM, FIXED), RT(ONE, 3, 0, Q(2.4), 440, 22, 22, 5, iHOLE, FIXED),
@@ -215,7 +223,9 @@ static const Part PART[] = {
     B(ANY, 0, -3.6, -2, 2.2, 5.4, 3.2, iTIMBER, FIXED), B(WHOLE, 0, -.4, -10, 2.4, 4, 11, iTIMBER, FIXED),
     RT(ANY, 16, Q(-2.3), Q(1.6), -16, 13, 13, 22, iSHELL, FIXED),
     B(ANY, 0, 3.6, 2, 1.2, .8, 9, iTRIM, FIXED), B(ELEM, 0, 4.6, 18, 1, 1, 12, iGLOW, FIXED), RT(C2, 0, 0, Q(-3), 100, 50, 50, 56, iSTEEL, FIXED), RT(C2, 0, 0, Q(-3), 100, 20, 20, 62, iTRIM, FIXED),
-#define END3 (END2 + 19)
+    B(S1, 0, 5.6, 7, 2.6, 2.4, 2.2, iDARK, FIXED), B(S1, 0, 5.8, 5.8, 1.7, 1.4, .3, iGLOW, FIXED),
+    RT(BIG, 3, 0, Q(2.4), 456, 36, 74, 64, iTRIM, FIXED), RT(BIG, 3, 0, Q(2.4), 490, 60, 60, 0, iHOLE, FIXED), RB(K1, 3, 0, -4, 500, 9, 28, 150, iSTEEL, FIXED),
+#define END3 (END2 + 24)
     // Sniper.
     B(ANY, 0, .6, 3, 3, 4, 15, iBODY, FIXED), B(ANY, 0, 0, 15, 2.6, 2.8, 14, iTIMBER, FIXED), B(ANY, 0, -1.6, 15, 2.8, .7, 14, iTRIM, FIXED),
     RT(ANY, 9, 0, Q(1.8), 528, 16, 16, 512, iSTEEL, FIXED), RT(ANY, 17, 0, Q(1.8), 432, 22, 22, 13, iTRIM, FIXED), RT(PLAINQ, 0, 0, Q(1.8), 512, 22, 22, 13, iDARK, FIXED),
@@ -252,7 +262,7 @@ static const Part PART[] = {
     RB(ANY, 0, 0, 0, 0, 20, 15, 44, iCASH, FIXED), RB(ANY, 0, 0, 0, 0, 21, 16, 9, iHAZARD, FIXED),
 #define ENDQ (END5 + 9)
 };
-static_assert(sizeof(Part) == 12 && sizeof PART / 12 == ENDQ, "the parts are miscounted");
+static_assert(sizeof(Part) == 10 && sizeof PART / 10 == ENDQ, "the parts are miscounted");
 static const uint8_t FROM[11] = { 0, END0, END1, END2, END3, END4, END5, END5 + 2, END5 + 4, END5 + 7, ENDQ };
 static uint32_t have;                                       // which Whens hold for this gun
 static uint16_t ink[12];
@@ -276,7 +286,8 @@ static void build(const Gun &g, int &tipY, int &tipZ) {
     int q = g.barrel, f = g.fam;
     bool two = g.quirk == SPLIT || (q & 1);
     have = 1u << ANY | P->whole << WHOLE | (g.scope != 0) << SCOPED | 1u << (g.scope == 2 ? BIG : SMALL) | 1u << (g.el ? ELEM : NOELEM) | 1u << (two ? TWO : ONE)
-         | (q > 0) << Q1 | (q > 1) << Q2 | (q > 2) << Q3 | (g.quirk == SPLIT) << SPLITS | (g.quirk == NONE) << PLAINQ | 1u << (C0 + g.clip) | (g.scope == 0) << S0 | (g.scope == 1) << S1;
+         | (q > 0) << Q1 | (q > 1) << Q2 | (q > 2) << Q3 | (g.quirk == SPLIT) << SPLITS | (g.quirk == NONE) << PLAINQ | 1u << (C0 + g.clip) | (g.scope == 0) << S0 | (g.scope == 1) << S1
+         | (g.stock == 1) << K1 | (g.stock == 2 && !g.quirk) << K2 | (g.stock == 3) << K3;
     parts(g, f, 0, 0, 0, 1);
     tipY = TIP[f][0]; tipZ = TIP[f][1] + q * TIP[f][2];
     if (f < SHOTGUN) {                                      // a barrel's end, and its hole

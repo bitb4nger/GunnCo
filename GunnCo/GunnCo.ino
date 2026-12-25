@@ -894,7 +894,7 @@ static bool hook(char c, const char *args) {
     switch (c) {
     case 'G': { char b[180]; snprintf(b, sizeof b, "L%d%d run=%d site=%d scr=%d wave=%d kills=%d best=%d hp=%d lv=%d mobs=%d near=%d gun=%d/%d faces=%d corners=%d lost=%d", linked, guest, run, site, screen, wave, kills, best, hp, level,
                 mob[0].on + mob[1].on + mob[2].on + mob[3].on + mob[4].on, nearL, guns[cur].fam, guns[cur].rarity, mostFaces, mostCorners, lost); dbg::print(b); dbg::print("\n"); return true; }
-    case 'E': { int f = dbg::parseNum(args, 10), r = dbg::parseNum(args, 10), k = dbg::parseNum(args, 10); do rollGun(guns[cur], findSeed(r), level); while (guns[cur].fam != f || guns[cur].rarity < r || (k && guns[cur].quirk != k)); { int c0 = dbg::parseNum(args, 10); if (c0) { guns[cur].clip = (uint8_t)(c0 % 10 - 1); guns[cur].scope = (uint8_t)(c0 / 10 - 1); } } showT = 0; reload = 0; return true; }   // E family rarity quirk look (11-33: scope, clip)
+    case 'E': { int f = dbg::parseNum(args, 10), r = dbg::parseNum(args, 10), k = dbg::parseNum(args, 10); do rollGun(guns[cur], findSeed(r), level); while (guns[cur].fam != f || guns[cur].rarity < r || (k && guns[cur].quirk != k)); { int c0 = dbg::parseNum(args, 10); if (c0) { guns[cur].clip = (uint8_t)(c0 % 10 - 1); guns[cur].scope = (uint8_t)(c0 / 10 % 10 - 1); if (c0 > 99) guns[cur].stock = (uint8_t)(c0 / 100 - 1); } } showT = 0; reload = 0; return true; }   // E family rarity quirk look (111-433: stock, scope, clip)
     case 'V': showT = 34; return true;                      // V: the gun on show
     case 'M': { int k = dbg::parseNum(args, 10); for (Mob &m : mob) if (!m.on) { m = {}; m.kind = (uint8_t)k; m.hp = m.full = 900; m.x = (uint16_t)(px + (cos14(pa) * 7 >> 4) + (sin14(pa) >> 2)); m.y = (uint16_t)(py + (sin14(pa) * 7 >> 4) - (cos14(pa) >> 2)); m.cool = 200; m.on = true; break; } mug = { (uint16_t)(px + (cos14(pa) * 6 >> 4)), (uint16_t)(py + (sin14(pa) * 6 >> 4)), true }; return true; }     // M kind: one in front of you
     case 'B': offerPerks(); return true;
@@ -926,7 +926,7 @@ static bool hook(char c, const char *args) {
 
 void setup() {
     chgame.boot();
-    dbg::begin("GNCO 0.5");
+    dbg::begin("GNCO 0.6");
     gfx_begin(GFX_DIV2, GFX_12BPP);
     audio::begin(SOUNDS, sizeof SOUNDS / sizeof SOUNDS[0]);
     chgame.setFrameRate(250);                               // as fast as it will go
