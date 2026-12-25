@@ -11,7 +11,7 @@ they're ridiculous.
 
 *Recorded from version 0.3 in the simulator.*
 
-This is version 0.3, a solo demo.
+This is version 0.4, a solo demo.
 
 ## What's here
 
@@ -48,6 +48,13 @@ CHGame.
 
 Your best wave lasts until you switch off;
 nothing is saved to the console or the card yet.
+
+### Guns
+
+There are 1,060 gun shapes, in six body colours, with five rarities and four
+elements on top. Here are twelve of them.
+
+![Snipers, launchers, pistols and shotguns, side on](guns.png)
 
 ### Legendaries
 
