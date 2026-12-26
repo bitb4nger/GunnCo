@@ -12,8 +12,8 @@ The guns roll at random, and they're ridiculous.
 
 *Recorded from version 0.3 in the simulator. The guns have more parts now.*
 
-**Version 0.6.** Solo has been played on a real CHGame. Two players works in the
-simulator, with a pretend radio; it hasn't been confirmed on real radios yet.
+**Version 0.6.** Played on real CHGames, including two-player co-op over real
+LoRa radios.
 
 ## Install it
 
@@ -135,6 +135,5 @@ frames dip to 40 ms with the launcher.
 
 ## Plan
 
-1. Refine the solo game from play-testing.
-2. Test two players on real radios.
-3. More sites, textures and monsters, from a file on the SD card.
+1. Refinements from play-testing, solo and co-op.
+2. More sites, textures and monsters, from a file on the SD card.
