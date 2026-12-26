@@ -5,13 +5,14 @@
 #include "Art.h"
 #include <string.h>
 
-static const char MAPS[SITES][16][17] = {
-    { "1111111111111111", "1......2.......1", "1......2.......1", "1..33..2...11..1", "1..33......11..1", "1..............1", "1......22......1", "122.2..22..3...1", "1...2......3...1", "1...2..........1", "1...22.....11..1", "1.......3..1...1", "1..1....3..1...1", "1..1...........1", "1..............1", "1111111111111111" },
-    { "2222222222222222", "2......2.......2", "2..33..2..333..2", "2..33..........2", "2..........2...2", "2..........2...2", "222..2..2222...2", "2....2.........2", "2....2..33..2222", "2.......33.....2", "2..2...........2", "2..2222..3..3..2", "2........3..3..2", "2...33.........2", "2...33....2....2", "2222222222222222" },
-    { "3333333333333333", "3..............3", "3.33.33..33.33.3", "3.3...3..3...3.3", "3..............3", "3..............3", "3.3...3..3...3.3", "3.33.33..33.33.3", "3......22......3", "3.33...22..33..3", "3.3.........3..3", "3......33......3", "3.3....33...3..3", "3.33.......33..3", "3..............3", "3333333333333333" },
-    { "1111111111111111", "1..............1", "1..2..2..2..2..1", "1..............1", "1..2..2..2..2..1", "1..............1", "1..............1", "1111..1111..1111", "1..............1", "1..3..3..3..3..1", "1..............1", "1...33....33...1", "1..............1", "1..2...33...2..1", "1..............1", "1111111111111111" },
+// The sites, a row a word, two bits a tile (0: open; 1 rock, 2 metal, 3 crates), its first tile lowest.
+static const uint32_t MAPS[SITES][16] = {
+    { 0x55555555, 0x40008001, 0x40008001, 0x414083C1, 0x414003C1, 0x40000001, 0x40028001, 0x40C28229, 0x40C00201, 0x40000201, 0x41400A01, 0x40430001, 0x40430041, 0x40000041, 0x40000001, 0x55555555 },
+    { 0xAAAAAAAA, 0x80008002, 0x83F083C2, 0x800003C2, 0x80800002, 0x80800002, 0x80AA082A, 0x80000802, 0xAA0F0802, 0x800F0002, 0x80000082, 0x830C2A82, 0x830C0002, 0x80000F02, 0x80200F02, 0xAAAAAAAA },
+    { 0xFFFFFFFF, 0xC0000003, 0xCF3C3CF3, 0xCC0C3033, 0xC0000003, 0xC0000003, 0xCC0C3033, 0xCF3C3CF3, 0xC0028003, 0xC3C280F3, 0xC3000033, 0xC003C003, 0xC303C033, 0xC3C000F3, 0xC0000003, 0xFFFFFFFF },
+    { 0x55555555, 0x40000001, 0x42082081, 0x40000001, 0x42082081, 0x40000001, 0x40000001, 0x55055055, 0x40000001, 0x430C30C1, 0x40000001, 0x40F00F01, 0x40000001, 0x4203C081, 0x40000001, 0x55555555 },
 };
-static const char (*site)[17] = MAPS[0];       // where you are
+static const uint32_t *site = MAPS[0];         // where you are
 void setMap(int n) { site = MAPS[n]; }
 int32_t px, py;
 uint16_t pa;
@@ -22,7 +23,7 @@ int sin14(uint16_t a) {
     int i = a >> 8, f = a & 255;
     return SINT[i] + ((SINT[i + 1] - SINT[i]) * f >> 8);
 }
-int mapAt(int x, int y) { return (unsigned)x < 16 && (unsigned)y < 16 ? (site[y][x] == '.' ? 0 : site[y][x] - '0') : 1; }
+int mapAt(int x, int y) { return (unsigned)x < 16 && (unsigned)y < 16 ? (int)(site[y] >> x * 2 & 3) : 1; }
 
 void castWalls() {
     int ca = cos14(pa), sa = sin14(pa);
@@ -35,11 +36,12 @@ void castWalls() {
         int mx = px >> 12, my = py >> 12, fx = px & 4095, fy = py & 4095, sx = dx < 0 ? -1 : 1, sy = dy < 0 ? -1 : 1;
         int32_t tx = (dx < 0 ? fx : 4096 - fx) * (ax >> 4) >> 8, ty = (dy < 0 ? fy : 4096 - fy) * (ay >> 4) >> 8;
         int side = 0, t = 0;
-        const char *m = &site[0][0] + my * 17 + mx;
-        int stepY = sy * 17;
+        uint32_t row = site[my];
+        mx *= 2; sx *= 2;
         for (int i = 0; i < 40; i++) {
-            if (tx < ty) { tx += ax; m += sx; side = 0; } else { ty += ay; m += stepY; side = 1; }
-            if (*m != '.') { t = *m - '1'; break; }
+            if (tx < ty) { tx += ax; mx += sx; side = 0; } else { ty += ay; my += sy; row = site[my]; side = 1; }
+            int w = row >> mx & 3;
+            if (w) { t = w - 1; break; }
         }
         int32_t d = side ? ty - ay : tx - ax;
         if (d < 330) d = 330;
@@ -50,7 +52,7 @@ void castWalls() {
     }
 }
 
-struct Strip { int y0, y1; int32_t v, dv; const uint8_t *t; };
+struct Strip { int y0, y1; int32_t v, dv; uint8_t t[16]; };
 static inline void strip(int c, Strip &s) {
     int32_t d = colD[c], h = 5767168 / d;                      // 88 pixels at one tile, in 1/16
     int top = 800 - (h * 143 >> 8);
@@ -58,7 +60,10 @@ static inline void strip(int c, Strip &s) {
     if (s.y0 < 0) s.y0 = 0;
     if (s.y1 > VH) s.y1 = VH;
     s.v = ((s.y0 << 4) - top) * (s.dv >> 4);
-    s.t = TEX[0][0][0] + colT[c] * 16;
+    const uint8_t *in = SHADE[colT[c] >> 4];
+    const uint32_t *w = TEX[(colT[c] >> 4) / 3 * 16 + (colT[c] & 15)];
+    uint32_t a = w[0], b = w[1];
+    for (int i = 0; i < 8; i++, a >>= 4, b >>= 4) { s.t[i] = in[a & 15]; s.t[i + 8] = in[b & 15]; }
 }
 static inline uint8_t backdrop(int y, int ridge, int odd) {
     if (y < HZ) return y >= ridge ? (y < ridge + 4 ? 6 : 5) : y < 14 ? 1 : y < 24 ? 1 + ((y ^ odd) & 1) : 2;
@@ -111,17 +116,18 @@ bool project(int32_t x, int32_t y, int &sx, int &z) {
 }
 
 static uint8_t way[64];                     // two bits a tile
-void flow() {
+void flow(int a, int b) {
     uint8_t *seen = gfx_chunkScratch(), *q = seen + 256;
     memset(seen, 0, 256);
-    int head = 0, tail = 0, at = (py >> 12) * 16 + (px >> 12);
-    q[tail++] = (uint8_t)at; seen[at] = 1;
+    int head = 0, tail = 0;
+    q[tail++] = (uint8_t)a; seen[a] = 1;
+    if (!seen[b]) { q[tail++] = (uint8_t)b; seen[b] = 1; }
     static const int8_t D[4] = { 1, -1, 16, -16 };
     while (head < tail) {
         int c = q[head++];
         for (int k = 0; k < 4; k++) {
             int d = c - D[k];                               // from d, going k's way leads to c
-            if (seen[d] || site[d >> 4][d & 15] != '.') continue;
+            if (seen[d] || (site[d >> 4] >> (d & 15) * 2 & 3)) continue;
             seen[d] = 1;
             way[d >> 2] = (uint8_t)((way[d >> 2] & ~(3 << (d & 3) * 2)) | k << (d & 3) * 2);
             q[tail++] = (uint8_t)d;
@@ -136,12 +142,12 @@ static const uint8_t TINT[6][6] = { { 0, 0, 0, 0, 0, 0 }, { 5, 5, 13, 13, 7, 12 
 RAMFUNC(mobCol) static void mobCol(uint8_t *p, int n, const uint8_t *s, int32_t v, int32_t dv, const uint8_t *map, int odd) {
     for (; n > 0; n--, p += 64, v += dv) {
         uint8_t c = s[v >> 16];
-        if (c == 255) continue;
+        if (c == 1) continue;
         c = map[c];
         *p = odd ? (uint8_t)((*p & 0x0F) | c << 4) : (uint8_t)((*p & 0xF0) | c);
     }
 }
-static const uint8_t SIZE[5] = { 154, 154, 243, 132, 255 };              // of a tile's 88 pixels, in 1/256
+static const uint8_t SIZE[6] = { 154, 154, 243, 132, 255, 176 };              // of a tile's 88 pixels, in 1/256
 void drawMob(int k, int sx, int z, int el, bool hurt, uint32_t t) {
     int h = 360448 / z, floorY = HZ + (h * 113 >> 8), sh = h * SIZE[k] >> 8, sw = sh * 16 / 19;
     if (sh < 2) return;
@@ -153,13 +159,15 @@ void drawMob(int k, int sx, int z, int el, bool hurt, uint32_t t) {
         if (hurt && (!el || LUM[i] > 2)) dye[i] = 8;
     }
     int x0 = sx - sw / 2, y0 = floorY - sh;
+    uint8_t col[20]; int was = -1;
     int32_t dv = (19 << 16) / sh, du = (16 << 16) / sw;
     int from = y0 < 0 ? 0 : y0, to = floorY > VH ? VH : floorY;
     for (int x = x0 < 0 ? 0 : x0; x < x0 + sw && x < 128; x++) {
         if (colD[x] < z) continue;
         int u = (x - x0) * du >> 16;
         if (u > 7) u = 15 - u;
-        mobCol(gfx_fb + from * 64 + (x >> 1), to - from, SPR[k][u], (from - y0) * dv, dv, dye, x & 1);
+        if (u != was) { was = u; for (int i = 0; i < 20; i++) col[i] = SPR[k][u][i >> 1] >> (i & 1) * 4 & 15; }
+        mobCol(gfx_fb + from * 64 + (x >> 1), to - from, col, (from - y0) * dv, dv, dye, x & 1);
     }
     if (!el) return;
     for (int i = -3; i < 4; i++) {                             // flames, ice, sparks or drips
