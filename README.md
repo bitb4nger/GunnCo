@@ -6,13 +6,13 @@ The guns roll at random, and they're ridiculous.
 
 | | | |
 |---|---|---|
-| ![Firing a legendary launcher](gifs/launcher.gif) | ![Fighting the Regional Manager and his interns](gifs/boss.gif) | ![Picking up two legendary shotguns](gifs/loot.gif) |
+| ![Firing a legendary launcher](gifs/launcher.gif) | ![Fighting the Regional Manager and his interns with a dynamite shotgun](gifs/boss.gif) | ![Picking up two legendary shotguns](gifs/loot.gif) |
 | ![A legendary shotgun with horns in Cold Storage](gifs/shotgun.gif) | ![A legendary rifle on the Night Shift](gifs/nightshift.gif) | ![Choosing an employee benefit, then a new site](gifs/benefits.gif) |
 
 
-*Recorded from version 0.3 in the simulator. The guns have more parts now.*
+*Recorded from version 0.7 in the simulator.*
 
-**Version 0.6.** Played on real CHGames, including two-player co-op over real
+**Version 0.7.** Played on real CHGames, including two-player co-op over real
 LoRa radios.
 
 ## Install it
@@ -49,6 +49,8 @@ On the title screen, A starts a solo game and B looks for a coworker.
 
 ## Two players
 
+![Both players' screens in the same fight](gifs/coop.gif)
+
 Each CHGame needs an Ebyte E220-900T22S or T22D on its expansion header, wired
 as for [Vector Zone](https://github.com/bitb4nger/VectorZone):
 
@@ -67,17 +69,24 @@ other.
 
 - You each get your own guns, loot, coffee and benefits. Kills count for both.
 - Monsters are half as tough again, and there are more of them.
-- If you go down, your coworker can get you up by standing next to you for
-  three seconds. Clearing the wave does it too. If you're both down, it's over.
+- If you go down, your coworker gets you up by standing next to you for three
+  seconds, or twice that while they're shooting. A bar on both screens shows how
+  it's going. Walk off and it slips back. Clearing the wave gets you up too. If
+  you're both down, it's over.
+
+  ![One player getting the other back up, slower while shooting](gifs/revive.gif)
+
 - Pausing pauses both. If the radio is lost for five seconds, you each carry on
   alone.
 
 ## The guns
 
-There are 2,664 gun shapes, in six body colours, with five rarities and four
-elements on top. Here are twelve of them.
+Every name is a model of its own, with its own proportions and materials: a SNUB
+is short, fat and ivory, and a LONG WORD is long, thin and black. There are 30 of
+those. With all the barrels, sights, magazines and other parts, that's 13,320
+gun shapes, before six body colours, five rarities and four elements.
 
-![Twelve guns, side on](guns.png)
+![Eighteen guns, side on](guns.png)
 
 A gun is one 32-bit number and a level. Its name, stats and 3D model are worked
 out from those, so the same number is the same gun on every CHGame.

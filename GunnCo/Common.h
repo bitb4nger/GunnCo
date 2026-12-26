@@ -43,5 +43,6 @@ struct Pose { int x, y, z; uint16_t yaw, pitch, roll; int lit; bool whole; Move 
 void gunPrepare(const Gun &g, const Pose &p);   // turns and sorts the faces: no drawing
 void gunDraw();
 void gunTip(int &x, int &y);
+int gunLong(const Gun &g);                 // its model's stretch, in sixteenths
 void star(int x, int y, int r, int el, uint16_t seed, int layers, int wide = 256);
 extern const uint8_t HOT[5][4];

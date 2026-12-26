@@ -116,7 +116,7 @@ bool project(int32_t x, int32_t y, int &sx, int &z) {
 }
 
 static uint8_t way[64];                     // two bits a tile
-void flow(int a, int b) {
+__attribute__((optimize("Os"))) void flow(int a, int b) {
     uint8_t *seen = gfx_chunkScratch(), *q = seen + 256;
     memset(seen, 0, 256);
     int head = 0, tail = 0;

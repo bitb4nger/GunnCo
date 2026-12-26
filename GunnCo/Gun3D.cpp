@@ -3,6 +3,7 @@
 #pragma GCC optimize("O2")
 #include "Common.h"
 #include <string.h>
+#define SMALLER __attribute__((optimize("Os")))       // not in a tight loop
 
 struct Face {
     int32_t xl, xr;                 // the left and right edges, in 1/4096 pixel
@@ -23,7 +24,7 @@ static int16_t tipX, tipY_;
 uint16_t mostFaces, mostCorners, lost;
 #endif
 
-static int32_t M[9];                // the turn, 1/16384
+static int32_t M[9];                // the turn and the model's stretch, 1/16384
 static int32_t OX, OY, OZ;
 struct V { int32_t x, y, z; };
 static inline V turnV(int x, int y, int z) {
@@ -111,7 +112,7 @@ static void addFace(const P2 *p, const uint8_t *ix, int n, const V &nrm, const V
     order[i] = (uint8_t)(gunFaces - 1);
 }
 
-static V ex, ey, ez;
+static V ex, ey, ez;                // the turn alone: which way things face
 static const Pose *P;
 static const uint16_t BODY[6] = { 0x8EF0, 0x8765, 0x8211, 0x8743, 0x87D5, 0x82A1 }, TRIM[5] = { 0x88EF, 0x8991, 0x2AA1, 0x8BB5, 0x8CC6 };
 static const uint16_t STEEL = 0x8EF0, DARK = 0xEF00, TIMBER = 0x7433, HAZARD = 0x8CC6, HOLE = 0, SHELL = 0xCDD5, BLOOD = 0x8DD0, CASH = 0x8990, BONE = 0x88CE;
@@ -123,10 +124,9 @@ static V place(int x, int y, int z, Tag t) {
     V c = turnV(x + m.x, y + m.y, z + m.z);
     return { c.x + OX, c.y + OY, c.z + OZ };
 }
-static V along(const V &e, int k) { return { e.x * k >> 14, e.y * k >> 14, e.z * k >> 14 }; }
-static void boxAt(int x, int y, int z, int w, int h, int l, uint16_t ramp, Tag t = FIXED) {
+SMALLER static void boxAt(int x, int y, int z, int w, int h, int l, uint16_t ramp, Tag t = FIXED) {
     static const uint8_t SIDE[6][4] = { { 0, 2, 6, 4 }, { 1, 3, 7, 5 }, { 0, 1, 5, 4 }, { 2, 3, 7, 6 }, { 0, 1, 3, 2 }, { 4, 5, 7, 6 } };
-    V c = place(x, y, z, t), A = along(ex, w / 2), B = along(ey, h / 2), C = along(ez, l / 2);
+    V c = place(x, y, z, t), A = turnV(w / 2, 0, 0), B = turnV(0, h / 2, 0), C = turnV(0, 0, l / 2);
     P2 s[8];
     for (int k = 0; k < 8; k++) {
         int u = k & 1 ? 1 : -1, v = k & 2 ? 1 : -1, d = k & 4 ? 1 : -1;
@@ -140,12 +140,12 @@ static void boxAt(int x, int y, int z, int w, int h, int l, uint16_t ramp, Tag t
 }
 static void tubeAt(int x, int y, int z, int r, int r2, int l, uint16_t ramp, Tag t = FIXED) {
     int n = r > 40 ? 8 : r > 20 ? 6 : 4;
-    V c = place(x, y, z, t), C = along(ez, l / 2);
+    V c = place(x, y, z, t), C = turnV(0, 0, l / 2);
     P2 s[16];
     uint16_t st = (uint16_t)(65536 / n), rot = P->tag[t].rot, a = (uint16_t)(st / 2 + rot);
     for (int k = 0; k < n; k++, a += st) {
         int cs = cos14(a), sn = sin14(a);
-        V d = { (ex.x * cs + ey.x * sn) >> 14, (ex.y * cs + ey.y * sn) >> 14, (ex.z * cs + ey.z * sn) >> 14 };
+        V d = turnV(cs, sn, 0);
         s[k] = projectV({ c.x - C.x + (d.x * r >> 14), c.y - C.y + (d.y * r >> 14), c.z - C.z + (d.z * r >> 14) });
         s[k + n] = projectV({ c.x + C.x + (d.x * r2 >> 14), c.y + C.y + (d.y * r2 >> 14), c.z + C.z + (d.z * r2 >> 14) });
     }
@@ -155,7 +155,8 @@ static void tubeAt(int x, int y, int z, int r, int r2, int l, uint16_t ramp, Tag
         int cs = cos14(a), sn = sin14(a);
         V d = { (ex.x * cs + ey.x * sn) >> 14, (ex.y * cs + ey.y * sn) >> 14, (ex.z * cs + ey.z * sn) >> 14 };
         uint8_t ix[4] = { (uint8_t)k, (uint8_t)((k + 1) % n), (uint8_t)(n + (k + 1) % n), (uint8_t)(n + k) };
-        addFace(s, ix, 4, d, { c.x + (d.x * in >> 14), c.y + (d.y * in >> 14), c.z + (d.z * in >> 14) }, ramp, P->lit);
+        V m = turnV(cs, sn, 0);
+        addFace(s, ix, 4, d, { c.x + (m.x * in >> 14), c.y + (m.y * in >> 14), c.z + (m.z * in >> 14) }, ramp, P->lit);
     }
     uint8_t ix[8];
     for (int k = 0; k < n; k++) ix[k] = (uint8_t)k;
@@ -268,7 +269,7 @@ static uint32_t have;                                       // which Whens hold 
 static uint16_t ink[12];
 
 // Parts FROM[set] on, s times the size, about (x, y, z).
-static void parts(const Gun &g, int set, int x, int y, int z, int s) {
+SMALLER static void parts(const Gun &g, int set, int x, int y, int z, int s) {
     for (const Part *p = PART + FROM[set], *e = PART + FROM[set + 1]; p < e; p++) {
         if (!(have >> (p->when & 31) & 1)) continue;
         const Vary &v = VARY[p->var];
@@ -281,7 +282,7 @@ static void parts(const Gun &g, int set, int x, int y, int z, int s) {
 }
 
 // Every gun, built up from its rolled choices.
-static void build(const Gun &g, int &tipY, int &tipZ) {
+SMALLER static void build(const Gun &g, int &tipY, int &tipZ) {
     static const int16_t TIP[6][3] = { { Q(2.3), 192, 19 }, { Q(1.6), 304, 19 }, { Q(1.8), 448, 29 }, { Q(2.4), 448, 19 }, { Q(1.8), Q(52.5), 32 }, { Q(1.6), 416, 16 } };
     int q = g.barrel, f = g.fam;
     bool two = g.quirk == SPLIT || (q & 1);
@@ -312,7 +313,26 @@ static void build(const Gun &g, int &tipY, int &tipZ) {
     } else parts(g, 4 + g.quirk, x, y, z, s);
 }
 
-void gunPrepare(const Gun &g, const Pose &p) {
+// Each name is a model of its own: how wide, tall and long (sixteenths), and
+// what it's made of in place of steel and wood.
+enum Finish : uint8_t { STOCK, BLACK, IVORY, BRASS, PLASTIC };
+static const uint16_t METAL[3] = { 0xEFF0, 0x888E, 0x8CCD }, GRIP[3] = { 0xFFF0, 0x88CE, 0xEFF0 };
+#define MK(w, h, l, f) (uint16_t)((w - 8) << 12 | (h - 8) << 8 | (l - 8) << 4 | f)
+static const uint16_t MODEL[6][5] = {
+    // Peashooter, sidearm, stinger, snub, handshake.
+    { MK(12, 13, 21, STOCK), MK(16, 16, 16, BLACK), MK(12, 19, 17, PLASTIC), MK(22, 18, 11, IVORY), MK(21, 21, 18, BRASS) },
+    // Buzzer, chatterbox, hose, hornet, gossiper.
+    { MK(14, 14, 13, BLACK), MK(20, 21, 12, IVORY), MK(13, 14, 22, STOCK), MK(16, 15, 17, BRASS), MK(23, 15, 16, PLASTIC) },
+    // Longarm, rattler, marshal, drummer, negotiator.
+    { MK(13, 14, 20, STOCK), MK(16, 16, 15, PLASTIC), MK(15, 19, 17, IVORY), MK(22, 19, 12, BRASS), MK(19, 20, 17, BLACK) },
+    // Doorbell, boomstick, greeter, widower, knocker.
+    { MK(15, 15, 12, BRASS), MK(17, 17, 16, STOCK), MK(20, 18, 12, PLASTIC), MK(14, 14, 20, BLACK), MK(23, 20, 15, IVORY) },
+    // Needle, telegram, long word, stargazer, memo.
+    { MK(11, 12, 18, IVORY), MK(16, 16, 16, STOCK), MK(14, 14, 20, BLACK), MK(20, 20, 15, PLASTIC), MK(18, 17, 11, BRASS) },
+    // Thumper, mailbox, kettle, overtime, severance.
+    { MK(17, 17, 12, BLACK), MK(19, 17, 16, STOCK), MK(20, 20, 10, BRASS), MK(13, 13, 20, PLASTIC), MK(17, 19, 16, IVORY) } };
+
+SMALLER void gunPrepare(const Gun &g, const Pose &p) {
     int cy = cos14(p.yaw), sy = sin14(p.yaw), cp = cos14(p.pitch), sp = sin14(p.pitch), cr = cos14(p.roll), sr = sin14(p.roll);
     // Roll about z, then pitch about x, then yaw about y (as in the mockup).
     int32_t a0 = cr, a1 = -sr, z0 = -(sr * sp >> 14), z1 = -(cr * sp >> 14), z2 = cp;
@@ -322,12 +342,16 @@ void gunPrepare(const Gun &g, const Pose &p) {
     OX = p.x; OY = p.y; OZ = p.z;
     gunFaces = 0; used = 0;
     ex = turnV(16384, 0, 0); ey = turnV(0, 16384, 0); ez = turnV(0, 0, 16384);
+    int mk = MODEL[g.fam][g.noun];
+    for (int i = 0; i < 9; i++) M[i] = M[i] * ((mk >> (12 - i % 3 * 4) & 15) + 8) >> 4;
     P = &p;
     body = BODY[g.colour]; trim = TRIM[g.rarity]; glow = g.el ? (uint16_t)(ELEMENT_C[g.el] * 0x1111) : trim;
     int ty = 0, tz = 0;
     static const uint16_t INKS[12] = { 0, 0, 0, STEEL, DARK, TIMBER, HAZARD, HOLE, SHELL, BLOOD, CASH, BONE };
     memcpy(ink, INKS, sizeof ink);
     ink[iBODY] = body; ink[iTRIM] = trim; ink[iGLOW] = glow;
+    mk &= 15;
+    if (mk) { ink[iSTEEL] = mk == PLASTIC ? body : METAL[mk - 1]; ink[iTIMBER] = mk == PLASTIC ? trim : GRIP[mk - 1]; }
     build(g, ty, tz);
 #if CHGAME_DEBUG
     if (gunFaces > mostFaces) mostFaces = gunFaces;
@@ -337,6 +361,7 @@ void gunPrepare(const Gun &g, const Pose &p) {
     P2 e = projectV({ t.x + OX, t.y + OY, t.z + OZ });
     tipX = (int16_t)(e.x >> 4); tipY_ = (int16_t)(e.y >> 4);
 }
+int gunLong(const Gun &g) { return (MODEL[g.fam][g.noun] >> 4 & 15) + 8; }
 void gunTip(int &x, int &y) { x = tipX; y = tipY_; }
 
 RAMFUNC(gunSpan) static void gunSpan(int32_t *z, uint8_t *c, int n, int32_t w, int32_t gx, uint8_t col, int odd) {
@@ -422,7 +447,7 @@ static void fillShape(const int16_t (*v)[2], int n, uint8_t c) {
     }
 }
 // A spiky blast: up to four stars, one inside the next.
-void star(int x, int y, int r, int el, uint16_t seed, int layers, int wide) {
+SMALLER void star(int x, int y, int r, int el, uint16_t seed, int layers, int wide) {
     if (r < 2) return;
     int n = r < 14 ? 6 : 7 + (seed & 3);
     static const uint16_t SC[4] = { 256, 222, 174, 108 };

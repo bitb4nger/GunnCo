@@ -92,12 +92,13 @@ static struct { uint16_t x, y; bool on; } mug;             // coffee: health
 static bool linked, guest;
 static bool theirs;                         // the hit being dealt with is the coworker's
 static bool picked;                         // your benefit, while the coworker chooses
-enum : uint8_t { F_FIRE = 1, F_DOWN = 2, F_PICKED = 4, F_PAUSE = 8, F_BENEFITS = 16, F_LEAVING = 32, F_BYE = 64 };
-static struct { uint16_t x, y; uint8_t tx, ty, flags, a; } mate;       // tx, ty: where it was last heard to be
+enum : uint8_t { F_FIRE = 1, F_DOWN = 2, F_PICKED = 4, F_PAUSE = 8, F_BENEFITS = 16, F_LEAVING = 32, F_BYE = 64, F_BUSY = 128 };     // busy: shooting
+static struct { uint16_t x, y; uint8_t tx, ty, flags, up; } mate;      // tx, ty: where it was last heard to be; up: when down, how nearly up again
 static uint8_t gens, gone, run;             // a bit a monster: which of its slot's; killed here, not yet there. run: which game
 static uint8_t hurtMate, spitN, spitOf, revive;     // the host's count of harm done to the guest; its monsters' shots, and whose
 static uint16_t dealt[5];                   // guest: harm done to each slot, ever. Host: how much of that is in
 static uint16_t nonce, mateNonce, heardAt;
+static const uint8_t UP = 180;                      // three seconds beside you
 static bool mateUp() { return linked && !(mate.flags & F_DOWN); }
 
 static int fullHp() { return 100 + 25 * perk[DENTAL]; }
@@ -105,6 +106,7 @@ static int fullShield() { return 500 + 200 * perk[HAT]; }
 static void heal(int n) { hp = (int16_t)(hp + n > fullHp() ? fullHp() : hp + n); }
 static void say(const char *m, uint8_t c, uint8_t t = 130) { msg = m; msgC = c; msgT = t; }
 static int far(int32_t dx, int32_t dy) { dx = abs(dx); dy = abs(dy); return dx > dy ? dx + dy * 3 / 8 : dy + dx * 3 / 8; }
+static bool beside() { return far(mate.x - px, mate.y - py) < 6000; }
 static bool sees(int32_t x, int32_t y, int32_t X, int32_t Y) {
     int n = far(x - X, y - Y) / 900 + 1;
     int32_t sx = (x - X) / n, sy = (y - Y) / n;
@@ -414,7 +416,7 @@ static void step(uint8_t held, uint8_t hits) {
     t60++;
     if (screen == PLAY) steps(held, hits);
     else if (deadT < 1000) deadT++;                         // (it once ran past what it could hold: no restart)
-    sway += (((int16_t)(pa - lastA) * 6) - sway) >> 3; lastA = pa;
+    sway += (((int16_t)(pa - lastA) * 19 / 4) - sway) >> 3; lastA = pa;
     kick = kick * 3662 >> 12;
     if (cyc < 999) cyc++;
     if (flash) flash--;
@@ -430,10 +432,10 @@ static void step(uint8_t held, uint8_t hits) {
     for (int i = 0; i < MOBS; i++) if (mob[i].on) { moveMob(mob[i], i); alive += mob[i].on; }
     if (linked) {
         mate.x = (uint16_t)(mate.x + (mate.tx * 256 + 128 - mate.x) / 8); mate.y = (uint16_t)(mate.y + (mate.ty * 256 + 128 - mate.y) / 8);
-        if (screen == DOWN) {                               // three seconds beside you and you're back
+        if (screen == DOWN) {                               // a coworker beside you gets you up; half as fast while shooting
             if (!mateUp()) screen = DEAD;
-            else if (far(mate.x - px, mate.y - py) > 5000) revive = 0;
-            else if (++revive > 180) backUp();
+            else if (!beside()) { if (revive && (t60 & 1)) revive--; }
+            else if ((!(mate.flags & F_BUSY) || (t60 & 1)) && ++revive >= UP) backUp();
         } else if (screen == DEAD && mateUp()) screen = DOWN;
     } else if (screen == DOWN) screen = DEAD;
     if ((screen == PLAY || screen == DOWN) && !guest) {
@@ -467,12 +469,12 @@ static void step(uint8_t held, uint8_t hits) {
 // Two players: the host says how things are seven times a second, and the guest
 // answers each time, so they never talk at once. Any packet can be lost: harm
 // goes as running totals, and everything else is said again in the next one.
-//   both   type, pair, x, y, angle, flags, run
+//   both   type, pair, x, y, angle (down: how nearly up), flags, run
 //   host   wave, site, gap / 4, harm to the guest, shot number and whose, its x, y, gens; each monster: x, y, what it is, health
 //   guest  gens, harm to each slot (two bytes)
 //   lobby  type, version, my number, yours if I've heard it
 
-static const uint8_t VERSION = 1;
+static const uint8_t VERSION = 2;
 static uint16_t ms() { return (uint16_t)millis(); }
 static void unlink() {
     if (!linked) return;
@@ -482,8 +484,8 @@ static void unlink() {
 }
 static void tell(uint8_t extra = 0) {
     uint8_t b[lora::MOST], n = 7;
-    b[0] = guest ? 'G' : 'H'; b[1] = (uint8_t)(nonce ^ mateNonce); b[2] = (uint8_t)(px >> 8); b[3] = (uint8_t)(py >> 8); b[4] = (uint8_t)(pa >> 8);
-    b[5] = (uint8_t)(extra | (flash ? F_FIRE : 0) | (screen == DOWN || screen == DEAD ? F_DOWN : 0) | (picked ? F_PICKED : 0) | (screen == PAUSE ? F_PAUSE : 0)
+    b[0] = guest ? 'G' : 'H'; b[1] = (uint8_t)(nonce ^ mateNonce); b[2] = (uint8_t)(px >> 8); b[3] = (uint8_t)(py >> 8); b[4] = screen == DOWN ? revive : (uint8_t)(pa >> 8);
+    b[5] = (uint8_t)(extra | (flash ? F_FIRE : 0) | (coolT > 0 ? F_BUSY : 0) | (screen == DOWN || screen == DEAD ? F_DOWN : 0) | (picked ? F_PICKED : 0) | (screen == PAUSE ? F_PAUSE : 0)
                      | (screen == BENEFITS ? F_BENEFITS : 0) | (leaving ? F_LEAVING : 0));
     b[6] = run;
     if (guest) {
@@ -507,7 +509,8 @@ static void hear(const uint8_t *b) {
     if (fresh) { start(); run = b[6]; wave = 0; gens = (uint8_t)~b[14]; gone = 0; hurtMate = b[10]; spitN = b[11]; }
     if (b[6] != run) return;                                // the guest is still in the last game
     if ((b[5] & ~mate.flags) & F_DOWN) say("COWORKER DOWN! STAND BY THEM.", 13, 200);
-    mate.tx = b[2]; mate.ty = b[3]; mate.a = b[4]; mate.flags = b[5];
+    if ((mate.flags & ~b[5]) & F_DOWN) { say("COWORKER IS BACK UP.", 9); audio::sfx(FX_LEVEL); }
+    mate.tx = b[2]; mate.ty = b[3]; mate.up = b[4]; mate.flags = b[5];
     if (b[5] & F_FIRE) addBoom(mate.x + (cos14((uint16_t)(b[4] << 8)) >> 4), mate.y + (sin14((uint16_t)(b[4] << 8)) >> 4), 8, 7, 0);
     theirs = true;
     if (!guest) for (int i = 0; i < MOBS; i++) {
@@ -587,7 +590,7 @@ static void holdGun(Pose &p) {
     int F = g.fam, R = KICK[F], bob = walking ? 1 : 0;
     memset(&p, 0, sizeof p);
     int k = kick, ya = (F == SNIPER ? -2086 : -520) - sway * 3, pi = k * R / 256 * 5736 >> 12, ro = -sway * 4;
-    p.x = (F == LAUNCHER ? 144 : F == SNIPER ? 176 : 106) + (cos14((uint16_t)(t60 * 780)) >> 11) * bob + (sway >> 5);
+    p.x = (F == LAUNCHER ? 144 : F == SNIPER ? 176 : 106) + (cos14((uint16_t)(t60 * 780)) * 13 >> 15) * bob + (sway >> 5);
     p.y = (F == LAUNCHER ? -150 : -122) - abs(sin14((uint16_t)(t60 * 780))) * 13 * bob / 16384 + (sin14((uint16_t)(t60 * 260)) >> 12);
     p.z = (F == LAUNCHER ? 336 : 240) - (k * R / 256 * 96 >> 12);
     if (F == PISTOL) p.tag[SLIDE].z = (int16_t)(-64 * k >> 12);
@@ -623,11 +626,11 @@ static void showGun(const Gun &g, int x, int y, uint16_t yaw, int size) {
     static const uint16_t MIDDLE[6] = { 64, 72, 110, 110, 330, 128 };
     Pose p;
     memset(&p, 0, sizeof p);
-    int z = FAR[g.fam] * 256 / size;
+    int len = gunLong(g), z = FAR[g.fam] * (len > 16 ? len : 16) * 16 / size, mid = MIDDLE[g.fam] * len / 16;
     p.whole = true; p.yaw = yaw; p.pitch = 1250;
-    p.x = (x * 2 - 127) * z / 168 - (sin14(yaw) * MIDDLE[g.fam] >> 14);
+    p.x = (x * 2 - 127) * z / 168 - (sin14(yaw) * mid >> 14);
     p.y = (HZ - y) * z / 84 + (g.fam == PISTOL ? 24 : 0);
-    p.z = z - (cos14(yaw) * MIDDLE[g.fam] >> 14);
+    p.z = z - (cos14(yaw) * mid >> 14);
     gunPrepare(g, p);
     gunDraw();
 }
@@ -810,7 +813,7 @@ static void drawPlay() {
         middle(31, "EMPLOYEE TERMINATED", 13);
         memcpy(b, "WAVE ", 5); e = num(b + 5, wave); memcpy(e, "  BEST ", 7); num(e + 7, best); middle(43, b, 8);
         e = num(b, kills); memcpy(e, " KILLS", 7); middle(52, b, 8);
-        static const char *const TITLE_N[6] = { "TITLE: UNPAID INTERN", "TITLE: TEMP", "TITLE: TESTER", "TITLE: SENIOR TESTER", "TITLE: KNOWN LIABILITY", "TITLE: SHAREHOLDER" };
+        static const char *const TITLE_N[6] = { "UNPAID INTERN", "TEMP", "TESTER", "SENIOR TESTER", "KNOWN LIABILITY", "SHAREHOLDER" };
         middle(62, TITLE_N[wave / 3 > 5 ? 5 : wave / 3], 14);
         if (guest) middle(75, "WAITING FOR THE BOSS", 14); else if (deadT > 60 && (t60 & 32)) middle(75, "A REAPPLY", 12);
         return;
@@ -832,7 +835,13 @@ static void drawPlay() {
         middle(39, "UNPAID BREAK", 12); middle(50, "START RESUME", 8); middle(58, "SELECT FPS", 14); middle(66, "B QUIT", 14);
         return;
     }
-    if (screen == DOWN) middle(60, "YOU'RE DOWN. HOLD ON.", (t60 & 16) ? 13 : 8);
+    bool me = screen == DOWN;
+    if (me || (mate.flags & F_DOWN)) {                      // getting someone up: how it's going
+        bool by = beside(), slow = me ? mate.flags & F_BUSY : coolT > 0;
+        gfx_fillRect(22, 33, 84, 18, 0); gfx_rect(22, 33, 84, 18, by ? slow ? 12 : 9 : 13);
+        middle(36, !by ? me ? "YOU ARE DOWN" : "GET CLOSER" : slow ? "SLOW: SHOOTING" : "GETTING UP", by || (t60 & 16) ? 8 : 13);
+        bar(26, 43, 76, me ? revive : mate.up, UP, slow ? 12 : 9);
+    }
     if (mate.flags & F_PAUSE) middle(70, "COWORKER ON BREAK", 12);
     if (nearL >= 0 && !showT) {
         if (!busy) {
@@ -894,7 +903,7 @@ static bool hook(char c, const char *args) {
     switch (c) {
     case 'G': { char b[180]; snprintf(b, sizeof b, "L%d%d run=%d site=%d scr=%d wave=%d kills=%d best=%d hp=%d lv=%d mobs=%d near=%d gun=%d/%d faces=%d corners=%d lost=%d", linked, guest, run, site, screen, wave, kills, best, hp, level,
                 mob[0].on + mob[1].on + mob[2].on + mob[3].on + mob[4].on, nearL, guns[cur].fam, guns[cur].rarity, mostFaces, mostCorners, lost); dbg::print(b); dbg::print("\n"); return true; }
-    case 'E': { int f = dbg::parseNum(args, 10), r = dbg::parseNum(args, 10), k = dbg::parseNum(args, 10); do rollGun(guns[cur], findSeed(r), level); while (guns[cur].fam != f || guns[cur].rarity < r || (k && guns[cur].quirk != k)); { int c0 = dbg::parseNum(args, 10); if (c0) { guns[cur].clip = (uint8_t)(c0 % 10 - 1); guns[cur].scope = (uint8_t)(c0 / 10 % 10 - 1); if (c0 > 99) guns[cur].stock = (uint8_t)(c0 / 100 - 1); } } showT = 0; reload = 0; return true; }   // E family rarity quirk look (111-433: stock, scope, clip)
+    case 'E': { int f = dbg::parseNum(args, 10), r = dbg::parseNum(args, 10), k = dbg::parseNum(args, 10); do rollGun(guns[cur], findSeed(r), level); while (guns[cur].fam != f || guns[cur].rarity < r || (k && guns[cur].quirk != k)); { int c0 = dbg::parseNum(args, 10); if (c0) { guns[cur].clip = (uint8_t)(c0 % 10 - 1); guns[cur].scope = (uint8_t)(c0 / 10 % 10 - 1); if (c0 > 99) guns[cur].stock = (uint8_t)(c0 / 100 % 10 - 1); if (c0 > 999) guns[cur].noun = (uint8_t)(c0 / 1000 - 1); } } showT = 0; reload = 0; return true; }   // E family rarity quirk look (1111-5433: name, stock, scope, clip)
     case 'V': showT = 34; return true;                      // V: the gun on show
     case 'M': { int k = dbg::parseNum(args, 10); for (Mob &m : mob) if (!m.on) { m = {}; m.kind = (uint8_t)k; m.hp = m.full = 900; m.x = (uint16_t)(px + (cos14(pa) * 7 >> 4) + (sin14(pa) >> 2)); m.y = (uint16_t)(py + (sin14(pa) * 7 >> 4) - (cos14(pa) >> 2)); m.cool = 200; m.on = true; break; } mug = { (uint16_t)(px + (cos14(pa) * 6 >> 4)), (uint16_t)(py + (sin14(pa) * 6 >> 4)), true }; return true; }     // M kind: one in front of you
     case 'B': offerPerks(); return true;
@@ -926,7 +935,7 @@ static bool hook(char c, const char *args) {
 
 void setup() {
     chgame.boot();
-    dbg::begin("GNCO 0.6");
+    dbg::begin("GNCO 0.7");
     gfx_begin(GFX_DIV2, GFX_12BPP);
     audio::begin(SOUNDS, sizeof SOUNDS / sizeof SOUNDS[0]);
     chgame.setFrameRate(250);                               // as fast as it will go
