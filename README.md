@@ -6,14 +6,14 @@ The guns roll at random, and they're ridiculous.
 
 | | | |
 |---|---|---|
-| ![Firing a legendary launcher](gifs/launcher.gif) | ![Fighting the Regional Manager's interns, with an ear trumpet on the gun](gifs/boss.gif) | ![Picking up two legendary shotguns](gifs/loot.gif) |
+| ![Firing a legendary launcher](gifs/launcher.gif) | ![Fighting the Regional Manager and his interns with a dynamite shotgun](gifs/boss.gif) | ![Picking up two legendary shotguns](gifs/loot.gif) |
 | ![A legendary shotgun with horns in Cold Storage](gifs/shotgun.gif) | ![A legendary rifle on the Night Shift](gifs/nightshift.gif) | ![Choosing an employee benefit, then a new site](gifs/benefits.gif) |
 
 
 *Recorded from version 0.7 in the simulator.*
 
-**Version 0.7.** Version 0.6 has been played on real CHGames, including two-player
-co-op over real LoRa radios.
+**Version 0.7.** Played on real CHGames, including two-player co-op over real
+LoRa radios.
 
 ## Install it
 
@@ -73,6 +73,9 @@ other.
   seconds, or twice that while they're shooting. A bar on both screens shows how
   it's going. Walk off and it slips back. Clearing the wave gets you up too. If
   you're both down, it's over.
+
+  ![One player getting the other back up, slower while shooting](gifs/revive.gif)
+
 - Pausing pauses both. If the radio is lost for five seconds, you each carry on
   alone.
 
